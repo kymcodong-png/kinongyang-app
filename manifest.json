@@ -5,15 +5,7 @@
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#064e3b",
-  "description": "祈農揚有限公司 - 跨平台 Android / iOS、照片貢獻獎勵與流量防護版 v1.9"
-}
-{
-  "name": "祈農揚農業科技",
-  "short_name": "祈農揚",
-  "start_url": "./index.html",
-  "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#2e7d32",
+  "description": "祈農揚有限公司 - 跨平台 Android / iOS、照片貢獻獎勵與流量防護版 v1.9",
   "icons": [
     {
       "src": "./KNY%20512X512%20PNG.png",
