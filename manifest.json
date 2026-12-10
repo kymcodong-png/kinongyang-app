@@ -11,7 +11,7 @@
       "src": "./KNY%20512X512%20PNG.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any"
+      "purpose": "any maskable"
     }
   ]
 }
