@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>祈農揚 Ki Nong Yang - AI 農業技術支援系統 v1.9</title>
+    <link rel="manifest" href="manifest.json">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); opacity: 0.8; }
+            70% { transform: scale(1.15); opacity: 0; }
+            100% { transform: scale(0.95); opacity: 0; }
+        }
+        .voice-pulse { animation: pulse-ring 1.5s infinite; }
+    </style>
+</head>
+<body class="bg-stone-100 text-stone-800 min-h-screen flex flex-col">
+
+    <!-- Top Mode Switcher -->
+    <header class="bg-emerald-900 text-white px-4 py-3 shadow-md flex justify-between items-center sticky top-0 z-40">
+        <div>
+            <h1 class="text-base font-bold tracking-wide">祈農揚 Ki Nong Yang</h1>
+            <p class="text-[11px] text-emerald-200" id="header-subtitle">AI 農業技術支援與氣候逆境顧問系統 v1.9.0-release</p>
+        </div>
+        <div class="flex items-center gap-1.5">
+            <button onclick="openSplash()" class="px-2.5 py-1.5 rounded text-xs font-semibold bg-emerald-800 text-emerald-100 hover:bg-emerald-700 border border-emerald-600" title="切換語言 / Language">🌐 繁/EN</button>
+            <button onclick="switchView('app')" id="btn-view-app" class="px-2.5 py-1.5 rounded text-xs font-semibold bg-emerald-600 text-white shadow">App 端</button>
+            <button onclick="switchView('admin')" id="btn-view-admin" class="px-2.5 py-1.5 rounded text-xs font-semibold bg-emerald-950 text-emerald-200 hover:bg-emerald-800">管理員後台</button>
+        </div>
+    </header>
+
+    <!-- Force Update Modal -->
+    <div id="force-update-modal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl max-w-sm w-full p-6 text-center shadow-2xl">
+            <div class="w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl">⚠️</div>
+            <h2 class="text-lg font-bold text-stone-900 mb-2">發現新版本 (<span id="latest-ver-label">v2.0.0</span>)</h2>
+            <p class="text-sm text-stone-600 mb-5">為確保多模態診斷準確度與系統安全性，請立即線上更新至最新版本後方可繼續使用。</p>
+            <button onclick="simulateUpdate()" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3 rounded-lg shadow">立即線上更新 / Update Now</button>
+        </div>
+    </div>
+
+    <!-- HTTP 429 Rate Limit / 3-Hour Suspension Lock Modal -->
+    <div id="rate-limit-modal" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl max-w-sm w-full p-6 text-center shadow-2xl border-2 border-red-600">
+            <div class="w-14 h-14 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-3 text-3xl">⛔</div>
+            <h2 id="rl-modal-title" class="text-lg font-extrabold text-red-800 mb-2">使用頻率異常，權限已暫停</h2>
+            <p id="rl-modal-desc" class="text-sm text-stone-700 mb-3 leading-relaxed">
+                系統偵測到您的帳號或連線在短時間內出現異常高頻請求（HTTP 429），為保護系統資源，<strong>使用權限需暫停 3 小時（180 分鐘）</strong>，並已同步通報祈農揚有限公司後台。
+            </p>
+            <div class="bg-red-50 border border-red-200 rounded-lg p-3 mb-4 text-xs font-bold text-red-900" id="rl-countdown-box">
+                請於 3 小時後（預計解鎖時間：<span id="rl-unlock-time">--:--</span>）重新嘗試。
+            </div>
+            <button onclick="dismissRateLimitForDemo()" class="text-[11px] text-stone-400 underline">（管理員測試用：解除鎖定模擬）</button>
+        </div>
+    </div>
+
+    <!-- ==================== CLIENT APP VIEW ==================== -->
+    <main id="view-app" class="flex-1 max-w-md w-full mx-auto bg-white shadow-lg flex flex-col">
+        
+        <!-- Real-time Announcement Bar -->
+        <div id="announcement-bar" class="bg-amber-50 border-b border-amber-200 px-4 py-2.5 flex items-start gap-2">
+            <span class="text-amber-600 font-bold text-xs whitespace-nowrap" id="announcement-badge">📢 公告：</span>
+            <p id="announcement-text" class="text-xs text-amber-900 flex-1 leading-relaxed">歡迎使用祈農揚 v1.9！支援 Android / iOS 雙平台，新增「代表性作物照片貢獻獎勵」與異常高頻流量保護機制。</p>
+        </div>
+
+        <!-- Step 0: Splash Screen & Bilingual Guide -->
+        <section id="step-splash" class="p-6 flex-1 flex flex-col justify-between bg-gradient-to-b from-emerald-50/80 via-white to-white">
+            <div class="space-y-4">
+                <div class="text-center pt-2">
+                    <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-emerald-800 text-white text-2xl font-bold shadow-md mb-2">🌱</div>
+                    <h2 class="text-xl font-extrabold text-emerald-950 tracking-tight">祈農揚 Ki Nong Yang</h2>
+                    <p class="text-xs font-medium text-emerald-700">AI 農業技術支援與氣候逆境顧問系統 (Android / iOS)<br>AI Agricultural Technical Support & Climate Resilience System</p>
+                </div>
+
+                <div class="bg-white border border-emerald-200 rounded-xl p-4 shadow-sm space-y-3">
+                    <div class="border-b border-stone-100 pb-2.5">
+                        <div class="text-xs font-bold text-emerald-800 mb-1">🇹🇼 系統初始說明（繁體中文）</div>
+                        <p class="text-xs text-stone-600 leading-relaxed">
+                            本系統支援 <strong>Android 與 Apple iOS 雙平台</strong>，結合<strong>語音互動引導</strong>、<strong>多模態作物影像</strong>與<strong>環境數據分析</strong>，優先針對非生物逆境與生理障礙提供條列式技術支援（含海藻精、胺基酸、腐植酸等通用機能成分）；病蟲害用藥依所在地區法定推薦藥物為準。提供具代表性作物照片並同意授權者，經祈農揚核定後可獲贈免費使用天數。
+                        </p>
+                    </div>
+                    <div>
+                        <div class="text-xs font-bold text-emerald-800 mb-1">🌐 System Overview (English)</div>
+                        <p class="text-xs text-stone-600 leading-relaxed">
+                            Built for both <strong>Android and Apple iOS</strong>, this app integrates <strong>voice-guided diagnostics</strong>, <strong>multimodal crop imagery</strong>, and <strong>environmental data</strong> to provide structured solutions for abiotic stress and physiological disorders. Users contributing representative crop photos with usage authorization may receive bonus free usage days approved by Ki Nong Yang Co., Ltd.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="pt-1">
+                    <p class="text-xs font-bold text-center text-stone-700 mb-2.5">請選擇操作介面語言 / Select Interface Language</p>
+                    <div class="grid grid-cols-2 gap-3">
+                        <button onclick="selectLanguage('zh-TW')" class="flex flex-col items-center justify-center p-3.5 rounded-xl border-2 border-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition shadow-sm">
+                            <span class="text-base font-bold text-emerald-950">繁體中文</span>
+                            <span class="text-[11px] text-emerald-700 mt-0.5">進入中文介面</span>
+                        </button>
+                        <button onclick="selectLanguage('en')" class="flex flex-col items-center justify-center p-3.5 rounded-xl border-2 border-stone-300 bg-white hover:border-emerald-600 hover:bg-emerald-50 transition shadow-sm">
+                            <span class="text-base font-bold text-stone-900">English</span>
+                            <span class="text-[11px] text-stone-500 mt-0.5">Continue in English</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="text-center text-[11px] text-stone-400 pt-4">祈農揚有限公司 Ki Nong Yang Co., Ltd.</div>
+        </section>
+
+        <!-- Step 1: GPS & Privacy Declaration -->
+        <section id="step-privacy" class="hidden p-6 flex-1 flex flex-col justify-between">
+            <div>
+                <span id="p1-badge" class="inline-block bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-full mb-3">步驟 1 / 3：隱私與定位宣告</span>
+                <h2 id="p1-title" class="text-xl font-bold text-stone-900 mb-3">GPS 定位與資料使用說明</h2>
+                <div id="p1-content" class="bg-stone-50 border border-stone-200 rounded-lg p-4 text-sm text-stone-700 space-y-3 leading-relaxed">
+                    <p>為提供精準的<strong>微氣候分析</strong>與<strong>區域性生理障礙診斷</strong>，本系統需取得您的田間 GPS 座標與環境參數。</p>
+                    <ul class="list-disc pl-5 space-y-1 text-stone-600">
+                        <li>定位資訊僅用於比對當地氣象站溫濕度、日照與逆境預警。</li>
+                        <li>系統<strong>絕不收集或外洩</strong>您的個人隱私資料至無關第三方。</li>
+                        <li>若出現異常高頻請求（疑似程式爬蟲或蒸餾行為），系統將自動暫停權限 3 小時以保障服務品質。</li>
+                    </ul>
+                </div>
+                <div class="mt-4 flex items-center gap-2 text-xs text-stone-500">
+                    <input type="checkbox" id="agree-privacy" checked class="w-4 h-4 accent-emerald-700">
+                    <label for="agree-privacy" id="p1-checkbox-label">我已閱讀並同意上述隱私權與定位使用宣告</label>
+                </div>
+            </div>
+            <div class="flex gap-2 mt-6">
+                <button onclick="goToStep('step-splash')" id="p1-back-btn" class="w-1/3 bg-stone-200 text-stone-700 font-bold py-3 rounded-lg text-sm">語言選擇</button>
+                <button onclick="goToStep('step-identity')" id="p1-next-btn" class="w-2/3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3 rounded-lg shadow transition text-sm">同意並繼續</button>
+            </div>
+        </section>
+
+        <!-- Step 2: Identity, Tester Chapter & Contact Info Selection -->
+        <section id="step-identity" class="hidden p-5 flex-1 flex flex-col justify-between overflow-y-auto">
+            <div class="space-y-4">
+                <div>
+                    <span id="p2-badge" class="inline-block bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-full mb-2">步驟 2 / 3：身分別與聯絡資料設定</span>
+                    <h2 id="p2-title" class="text-xl font-bold text-stone-900 mb-1">請選擇您的使用身分</h2>
+                    <p id="p2-subtitle" class="text-xs text-stone-500">系統將依您的地區與身分，提供專屬技術支援與個案追蹤服務。</p>
+                </div>
+
+                <div>
+                    <label id="p2-region-label" class="block text-xs font-bold text-stone-700 mb-1">所在地區</label>
+                    <select id="user-region" class="w-full border border-stone-300 rounded-lg p-2.5 text-sm bg-white">
+                        <option value="TW" id="opt-region-tw">台灣地區 (Trial 免費試用中 / 正式版 NT$60/月)</option>
+                        <option value="OVERSEAS" id="opt-region-overseas">海外地區 Overseas (Trial 免費試用中 / 正式版 US$2/月)</option>
+                    </select>
+                </div>
+
+                <!-- Role Selection -->
+                <div class="space-y-2">
+                    <label id="p2-role-label" class="block text-xs font-bold text-stone-700">身分類別</label>
+
+                    <!-- Tester Option -->
+                    <label class="flex items-start p-3 border-2 border-amber-300 bg-amber-50/40 rounded-lg cursor-pointer hover:bg-amber-50">
+                        <input type="radio" name="identity" value="tester" onchange="handleIdentityChange()" class="w-4 h-4 accent-emerald-700 mr-3 mt-0.5">
+                        <div class="flex-1">
+                            <div class="flex items-center gap-1.5">
+                                <span id="role-tester-title" class="text-sm font-bold text-stone-900">測試人員（內測專屬通道）</span>
+                                <span class="text-[10px] bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded font-bold">內測</span>
+                            </div>
+                            <div id="role-tester-desc" class="text-xs text-stone-500">分會夥伴與受邀測試人員專用</div>
+
+                            <div id="tester-fields-box" class="hidden mt-3 pt-2.5 border-t border-amber-200 space-y-2.5">
+                                <div>
+                                    <label id="tester-chapter-label" class="block text-xs font-bold text-stone-700 mb-1">測試人員類別選項 <span class="text-red-600">*</span></label>
+                                    <select id="tester-chapter" class="w-full border border-stone-300 rounded-lg px-2.5 py-2 text-xs bg-white font-semibold">
+                                        <option value="安信分會" id="opt-chapter-anxin">安信分會（BNI 台北市中心區）</option>
+                                        <option value="其他人員" id="opt-chapter-other">其他人員</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label id="tester-name-label" class="block text-xs font-bold text-stone-700 mb-1">姓名 <span class="text-red-600">*</span></label>
+                                    <input type="text" id="tester-name" placeholder="請填入您的姓名（例如：王大明）" class="w-full border border-stone-300 rounded-lg px-2.5 py-2 text-xs bg-white">
+                                </div>
+                                <div>
+                                    <label id="tester-phone-label" class="block text-xs font-bold text-stone-700 mb-1">聯絡電話 <span class="text-red-600">*</span></label>
+                                    <input type="tel" id="tester-phone" placeholder="例如：0912-345-678" class="w-full border border-stone-300 rounded-lg px-2.5 py-2 text-xs bg-white">
+                                </div>
+                            </div>
+                        </div>
+                    </label>
+
+                    <!-- Farmer -->
+                    <label class="flex items-center p-3 border rounded-lg cursor-pointer hover:bg-emerald-50">
+                        <input type="radio" name="identity" value="farmer" checked onchange="handleIdentityChange()" class="w-4 h-4 accent-emerald-700 mr-3">
+                        <div>
+                            <div id="role-farmer-title" class="text-sm font-bold">農民 / 農場經營者</div>
+                            <div id="role-farmer-desc" class="text-xs text-stone-500">田間作物栽培、生理障礙與抗逆境管理</div>
+                        </div>
+                    </label>
+
+                    <!-- Dealer -->
+                    <label class="flex items-center p-3 border rounded-lg cursor-pointer hover:bg-emerald-50">
+                        <input type="radio" name="identity" value="dealer" onchange="handleIdentityChange()" class="w-4 h-4 accent-emerald-700 mr-3">
+                        <div>
+                            <div id="role-dealer-title" class="text-sm font-bold">農業資材行 / 經銷夥伴</div>
+                            <div id="role-dealer-desc" class="text-xs text-stone-500">協助農友診斷與技術諮詢支援</div>
+                        </div>
+                    </label>
+
+                    <!-- Public -->
+                    <label class="flex items-center p-3 border rounded-lg cursor-pointer hover:bg-emerald-50">
+                        <input type="radio" name="identity" value="public" onchange="handleIdentityChange()" class="w-4 h-4 accent-emerald-700 mr-3">
+                        <div>
+                            <div id="role-public-title" class="text-sm font-bold">一般民眾 / 家庭園藝</div>
+                            <div id="role-public-desc" class="text-xs text-stone-500">陽台盆栽、無毒居家綠化照護</div>
+                        </div>
+                    </label>
+
+                    <!-- Other -->
+                    <label class="flex items-start p-3 border rounded-lg cursor-pointer hover:bg-emerald-50">
+                        <input type="radio" name="identity" value="other" onchange="handleIdentityChange()" class="w-4 h-4 accent-emerald-700 mr-3 mt-0.5">
+                        <div class="flex-1">
+                            <div id="role-other-title" class="text-sm font-bold">其他（手動填入身分）</div>
+                            <input type="text" id="other-identity-input" placeholder="例如：景觀設計、園藝治療、企業ESG..." class="hidden mt-2 w-full border border-stone-300 rounded px-2.5 py-1.5 text-xs bg-white">
+                        </div>
+                    </label>
+                </div>
+
+                <!-- Standard Contact Info Section -->
+                <div id="standard-contact-box" class="bg-stone-50 border border-stone-200 rounded-xl p-4 space-y-3">
+                    <div class="flex items-center justify-between border-b border-stone-200 pb-1.5">
+                        <h3 id="contact-section-title" class="text-xs font-extrabold text-emerald-900">📋 基本聯絡資料（供技術追蹤、獎勵天數核發與顧問聯繫）</h3>
+                    </div>
+
+                    <div>
+                        <label id="contact-name-label" class="block text-xs font-bold text-stone-700 mb-1">人名 / 聯絡人姓名 <span class="text-red-600">*</span></label>
+                        <input type="text" id="contact-name" placeholder="請輸入您的真實姓名或稱呼" class="w-full border border-stone-300 rounded-lg px-3 py-2 text-xs bg-white">
+                    </div>
+
+                    <div>
+                        <label id="contact-email-label" class="block text-xs font-bold text-stone-700 mb-1">電子郵件信箱 (Email) <span class="text-red-600">*</span></label>
+                        <input type="email" id="contact-email" placeholder="example@email.com" class="w-full border border-stone-300 rounded-lg px-3 py-2 text-xs bg-white">
+                    </div>
+
+                    <div>
+                        <label id="contact-phone-label" class="block text-xs font-bold text-stone-700 mb-1">聯絡電話 <span class="text-red-600">*</span></label>
+                        <input type="tel" id="contact-phone" placeholder="例如：0912-345-678" class="w-full border border-stone-300 rounded-lg px-3 py-2 text-xs bg-white">
+                    </div>
+
+                    <div>
+                        <label id="contact-address-label" class="block text-xs font-bold text-stone-700 mb-1">聯絡住址 <span class="text-stone-400 font-normal">（非強制選項 / 選填）</span></label>
+                        <input type="text" id="contact-address" placeholder="選填：縣市鄉鎮或田區位置" class="w-full border border-stone-300 rounded-lg px-3 py-2 text-xs bg-white">
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex gap-2 mt-5 pt-2">
+                <button onclick="goToStep('step-privacy')" id="p2-back-btn" class="w-1/3 bg-stone-200 text-stone-700 font-bold py-3 rounded-lg text-sm">上一步</button>
+                <button onclick="confirmIdentity()" id="p2-next-btn" class="w-2/3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3 rounded-lg shadow text-sm">進入診斷系統</button>
+            </div>
+        </section>
+
+        <!-- Step 3: Voice-Guided + Multimodal Diagnosis + Photo Reward Consent -->
+        <section id="step-diagnosis" class="hidden p-5 flex-1 flex flex-col space-y-4">
+            <div class="flex justify-between items-center border-b pb-2">
+                <div>
+                    <span id="p3-current-role-label" class="text-xs text-stone-500">目前身分：</span>
+                    <span id="display-identity" class="text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">台灣 - 農民</span>
+                </div>
+                <button onclick="goToStep('step-identity')" id="p3-switch-role-btn" class="text-xs text-emerald-700 underline">切換身分</button>
+            </div>
+
+            <!-- Voice AI Guided Funnel Assistant -->
+            <div class="bg-emerald-950 text-white rounded-xl p-4 shadow-md space-y-3">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="text-lg">🎙️</span>
+                        <div>
+                            <h3 id="voice-title" class="text-sm font-bold text-emerald-100">AI 語音導引診斷精靈（新手推薦）</h3>
+                            <p id="voice-subtitle" class="text-[11px] text-emerald-300">逐步語音詢問氣候、溫度與作物條件，縮小診斷範圍</p>
+                        </div>
+                    </div>
+                    <span id="confidence-badge" class="bg-emerald-800 text-emerald-200 text-[11px] font-bold px-2 py-1 rounded">可信度：60%</span>
+                </div>
+
+                <div id="voice-wizard-box" class="bg-emerald-900/80 border border-emerald-700 rounded-lg p-3 space-y-2.5">
+                    <div class="flex justify-between items-center text-[11px] text-emerald-300">
+                        <span id="voice-step-indicator">準備就緒（共 4 項關鍵條件引導）</span>
+                        <button onclick="speakCurrentQuestion()" id="btn-replay-voice" class="hidden text-amber-300 underline">🔊 重播語音</button>
+                    </div>
+                    <p id="voice-question-text" class="text-xs text-white font-medium leading-relaxed">
+                        不知道要輸入哪些田間條件嗎？點擊下方按鈕，讓 AI 透過語音逐步引導您釐清問題！
+                    </p>
+
+                    <div id="voice-quick-options" class="hidden flex flex-wrap gap-1.5 pt-1"></div>
+
+                    <div id="voice-input-row" class="hidden flex gap-1.5 pt-1">
+                        <button onclick="startSpeechRecognition()" id="btn-mic" class="bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold px-3 py-1.5 rounded text-xs flex items-center gap-1 whitespace-nowrap">
+                            <span>🎤</span><span id="btn-mic-text">語音回答</span>
+                        </button>
+                        <input type="text" id="voice-answer-input" placeholder="或直接輸入/點選上方選項..." class="flex-1 bg-white text-stone-900 rounded px-2.5 py-1.5 text-xs">
+                        <button onclick="submitVoiceStep()" id="btn-voice-next" class="bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-bold px-3 py-1.5 rounded text-xs whitespace-nowrap">下一題</button>
+                    </div>
+
+                    <button onclick="startVoiceWizard()" id="btn-start-voice" class="w-full bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-bold py-2 rounded-lg text-xs shadow transition">
+                        ▶️ 啟動 AI 語音逐步引導提問
+                    </button>
+                </div>
+            </div>
+
+            <!-- Diagnosis Focus Selector -->
+            <div>
+                <label id="p3-mode-label" class="block text-sm font-bold text-stone-800 mb-1">診斷評估重點</label>
+                <select id="diag-category" class="w-full border border-stone-300 rounded-lg p-2.5 text-xs bg-white font-semibold text-stone-800">
+                    <option value="abiotic" id="opt-cat-abiotic">1. 氣候逆境與生理障礙分析（系統預設優先）</option>
+                    <option value="pest_disease" id="opt-cat-pest">2. 病蟲害診斷與合法推薦用藥查詢（依所在地區法定推薦藥物為準）</option>
+                </select>
+            </div>
+
+            <!-- 1. Image Upload + Mandatory Authorization & Reward Notice BEFORE Upload -->
+            <div class="bg-amber-50/70 border border-amber-300 rounded-xl p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <label id="p3-img-label" class="block text-sm font-bold text-stone-900">1. 拍攝或上傳作物異常照片（選填）</label>
+                    <span class="text-[10px] bg-amber-200 text-amber-900 px-2 py-0.5 rounded font-bold" id="reward-badge">🎁 照片貢獻獎勵</span>
+                </div>
+
+                <!-- Mandatory Notice Before Photo Upload -->
+                <div id="photo-terms-box" class="bg-white border border-amber-200 rounded-lg p-2.5 text-[11px] text-stone-700 space-y-1.5 leading-relaxed">
+                    <p class="font-bold text-amber-900">⚠️ 上傳照片前重要權利與獎勵說明：</p>
+                    <ul class="list-disc pl-4 space-y-1">
+                        <li><strong>使用權授權</strong>：當您上傳作物生理障礙或病蟲害照片時，即代表同意授權<strong>祈農揚有限公司</strong>有權於 AI 模型訓練、農技推廣及資料庫建置中使用該照片。<strong>若您不同意授權，請勿上傳照片</strong>（仍可透過文字與語音進行診斷）。</li>
+                        <li><strong>代表性照片獎勵機制</strong>：針對同類型病理或生理徵狀（例如炭疽病、特定營養缺乏等），若您的照片經祈農揚有限公司評選為「最具代表性之最優樣本」，將於正式收費計費階段由<strong>祈農揚有限公司後台核定並加贈免費使用天數</strong>。</li>
+                    </ul>
+                    <label class="flex items-start gap-2 pt-1 text-xs font-bold text-emerald-900 cursor-pointer">
+                        <input type="checkbox" id="agree-photo-license" onchange="togglePhotoInput()" class="w-4 h-4 accent-emerald-700 mt-0.5">
+                        <span id="photo-consent-label">我已詳閱並同意授權祈農揚有限公司使用上傳之照片（不同意請勿勾選與上傳）</span>
+                    </label>
+                </div>
+
+                <input type="file" id="crop-image" accept="image/*" disabled onchange="handlePhotoSelected()" class="w-full text-xs border border-stone-300 rounded-lg p-2 bg-stone-200 text-stone-400 cursor-not-allowed">
+                <p id="photo-lock-hint" class="text-[11px] text-amber-800 font-medium">🔒 請先勾選上方「同意授權使用照片」後，方可啟用照片上傳功能。</p>
+            </div>
+
+            <!-- 2. Symptom Description -->
+            <div>
+                <label id="p3-desc-label" class="block text-sm font-bold text-stone-800 mb-1">2. 病徵與田間狀況摘要（語音引導後自動填入）</label>
+                <textarea id="symptom-desc" rows="2" placeholder="例如：高溫連日無雨後，葉緣出現焦枯捲曲；或葉背發現蚜蟲/粉蝨危害..." class="w-full border border-stone-300 rounded-lg p-2.5 text-sm"></textarea>
+            </div>
+
+            <!-- 3. JSON Environmental Data -->
+            <div>
+                <div class="flex justify-between items-center mb-1">
+                    <label id="p3-json-label" class="text-sm font-bold text-stone-800">3. 環境與氣候條件 JSON（自動收斂參數）</label>
+                    <button onclick="fillSampleJson()" id="p3-sample-json-btn" class="text-xs text-emerald-700 underline">帶入範例數據</button>
+                </div>
+                <textarea id="env-json" rows="3" placeholder='{"temp_c": 36.5, "humidity": 42, "soil_ec": 1.8}' class="w-full font-mono text-xs border border-stone-300 rounded-lg p-2 bg-stone-50"></textarea>
+            </div>
+
+            <!-- Simulation Controls for Testing -->
+            <div class="bg-stone-50 p-3 rounded-lg border border-stone-200 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span id="p3-complex-label" class="text-xs text-stone-600">模擬「複雜個案 / 突發異常」觸發顧問通報：</span>
+                    <input type="checkbox" id="simulate-complex" class="w-4 h-4 accent-red-600">
+                </div>
+                <div class="flex items-center justify-between pt-1 border-t border-stone-200">
+                    <span class="text-xs text-red-700 font-semibold">測試「異常高頻請求（疑似爬蟲/蒸餾）」觸發 3 小時停權：</span>
+                    <button type="button" onclick="triggerRateLimitLock('模擬異常高頻請求（疑似自動化爬蟲或蒸餾行為）')" class="bg-red-100 hover:bg-red-200 text-red-800 border border-red-300 px-2.5 py-1 rounded text-[11px] font-bold">測試 429 停權</button>
+                </div>
+            </div>
+
+            <button onclick="runDiagnosis()" id="p3-run-btn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3 rounded-lg shadow">產出條列式診斷與解決方案報告</button>
+
+            <!-- Structured Bulleted Diagnosis Report Output -->
+            <div id="diagnosis-result" class="hidden border-t pt-4 space-y-3">
+                <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-4 space-y-3">
+                    <div class="flex justify-between items-center border-b border-emerald-200 pb-2">
+                        <h3 id="report-title" class="font-bold text-emerald-950 text-base">📋 診斷分析與解決方案報告</h3>
+                        <span id="report-badge" class="text-xs bg-emerald-700 text-white px-2 py-0.5 rounded">標準個案</span>
+                    </div>
+
+                    <div class="bg-white p-3 rounded-lg border border-emerald-100">
+                        <div id="sec-assessment-title" class="text-xs font-extrabold text-emerald-900 mb-1.5">🔍 一、核心狀況判斷（生理障礙優先）</div>
+                        <ul id="report-assessment-list" class="list-disc pl-4 space-y-1 text-xs text-stone-700 leading-relaxed"></ul>
+                    </div>
+
+                    <div class="bg-white p-3 rounded-lg border border-emerald-100">
+                        <div id="sec-solution-title" class="text-xs font-extrabold text-emerald-900 mb-1.5">🛠️ 二、條列式對應解決方案（含通用機能成分與資材建議）</div>
+                        <ul id="report-solution-list" class="list-disc pl-4 space-y-1.5 text-xs text-stone-800 leading-relaxed"></ul>
+                    </div>
+
+                    <!-- Regional Legal Pesticide & Registered Biopesticide Reference Box -->
+                    <div id="plant-protection-box" class="hidden bg-blue-50 border border-blue-200 rounded-lg p-3.5 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <span id="pp-box-title" class="text-xs font-extrabold text-blue-950">🛡️ 台灣合法推薦用藥與生物農藥查詢（農業部植物保護資訊系統）</span>
+                            <span id="pp-box-badge" class="text-[10px] bg-blue-700 text-white px-1.5 py-0.5 rounded font-bold whitespace-nowrap">法定合規用藥</span>
+                        </div>
+                        <p id="pp-box-desc" class="text-xs text-blue-900 leading-relaxed"></p>
+                        <ul id="pp-legal-bullets" class="list-disc pl-4 space-y-1 text-xs text-stone-800 leading-relaxed"></ul>
+                        <div id="pp-tw-links" class="pt-1 flex flex-wrap gap-2">
+                            <a href="https://otserv2.acri.gov.tw/PPM/" target="_blank" rel="noopener noreferrer" id="pp-link-btn" class="inline-flex items-center gap-1 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold px-3 py-2 rounded-lg shadow-sm transition">
+                                🔗 前往植物保護資訊系統查詢合法用藥
+                            </a>
+                            <a href="https://pesticide.aphia.gov.tw/" target="_blank" rel="noopener noreferrer" id="aphia-link-btn" class="inline-flex items-center gap-1 bg-white hover:bg-blue-100 text-blue-800 border border-blue-300 text-xs font-bold px-3 py-2 rounded-lg transition">
+                                📋 防檢署農藥資訊服務網
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="bg-amber-50 p-3 rounded-lg border border-amber-200">
+                        <div id="sec-risk-title" class="text-xs font-extrabold text-amber-900 mb-1.5">⚠️ 三、風險提示與操作禁忌</div>
+                        <ul id="report-risk-list" class="list-disc pl-4 space-y-1 text-xs text-amber-900 leading-relaxed"></ul>
+                    </div>
+                </div>
+
+                <!-- Consultant Escalation Box -->
+                <div id="consultant-box" class="hidden bg-red-50 border border-red-200 rounded-lg p-4">
+                    <h4 id="consultant-title" class="font-bold text-red-800 text-sm mb-1">🚨 已優先通報首席顧問（翁崇哲）</h4>
+                    <p id="consultant-desc" class="text-xs text-red-700 mb-2">系統偵測到本案涉及複合型逆境或異常身分需求，已同步推播至管理員後台進行一對一個案處理。</p>
+                    <div id="consultant-phone" class="text-xs font-bold text-stone-800">專線聯繫：0922-049-032（祈農揚有限公司）</div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ==================== ADMIN DASHBOARD VIEW ==================== -->
+    <main id="view-admin" class="hidden flex-1 max-w-6xl w-full mx-auto p-4 space-y-4">
+        
+        <div id="admin-login-box" class="bg-white max-w-sm mx-auto mt-10 p-6 rounded-xl shadow-md border">
+            <h2 class="text-lg font-bold text-stone-900 mb-1">管理員權限驗證 / Admin Login</h2>
+            <p class="text-xs text-stone-500 mb-4">祈農揚有限公司後台管理系統（預設：admin / kinongyang）</p>
+            <div class="space-y-3">
+                <input type="text" id="admin-user" value="admin" placeholder="管理員帳號" class="w-full border rounded-lg p-2.5 text-sm">
+                <input type="password" id="admin-pass" value="kinongyang" placeholder="管理員密碼" class="w-full border rounded-lg p-2.5 text-sm">
+                <button onclick="loginAdmin()" class="w-full bg-emerald-800 text-white font-bold py-2.5 rounded-lg">登入後台</button>
+            </div>
+        </div>
+
+        <div id="admin-panel" class="hidden space-y-5">
+            <!-- KPI Row -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div class="bg-white p-4 rounded-xl shadow-sm border">
+                    <div class="text-xs text-stone-500">系統版本與跨平台狀態</div>
+                    <div class="text-sm font-bold text-emerald-800 mt-1">v1.9.0-release (Android / iOS)</div>
+                    <div class="text-xs text-emerald-600 mt-1">✅ 流量防護 ＋ 照片獎勵核定</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border">
+                    <div class="text-xs text-stone-500">累計診斷與 AI 學習樣本</div>
+                    <div class="text-lg font-bold text-stone-800 mt-1" id="stat-cases">1 筆</div>
+                    <div class="text-xs text-emerald-600 mt-1">含授權照片與聯絡紀錄</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-amber-200 bg-amber-50/30">
+                    <div class="text-xs text-amber-800 font-bold">待審核代表性照片獎勵</div>
+                    <div class="text-lg font-bold text-amber-700 mt-1" id="stat-photos">0 筆待核定天數</div>
+                    <div class="text-xs text-stone-500 mt-1">核定權限：祈農揚有限公司</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-red-200 bg-red-50/30">
+                    <div class="text-xs text-red-600 font-bold">異常通報 / 3小時停權警報</div>
+                    <div class="text-lg font-bold text-red-700 mt-1" id="stat-alerts">0 筆異常警報</div>
+                    <div class="text-xs text-stone-500 mt-1">對口顧問：翁崇哲 (Newman)</div>
+                </div>
+            </div>
+
+            <!-- Controls Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="bg-white p-5 rounded-xl shadow-sm border space-y-3">
+                    <h3 class="font-bold text-stone-900 text-base">📢 發布即時登入公告訊息（支援雙語）</h3>
+                    <textarea id="admin-announcement-input" rows="2" class="w-full border rounded-lg p-2.5 text-sm">歡迎使用祈農揚 v1.9！支援 Android / iOS 雙平台，新增「代表性作物照片貢獻獎勵」與異常高頻流量保護機制。</textarea>
+                    <button onclick="publishAnnouncement()" class="bg-emerald-700 text-white text-sm font-bold px-4 py-2 rounded-lg">立即推播公告</button>
+                </div>
+
+                <div class="bg-white p-5 rounded-xl shadow-sm border space-y-3">
+                    <h3 class="font-bold text-stone-900 text-base">🔄 強制線上更新與流量閥值控制</h3>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold">目標最新版本號：</span>
+                        <input type="text" id="target-version-input" value="v2.0.0" class="border rounded px-2.5 py-1 text-sm w-28">
+                        <button onclick="triggerForceUpdate(true)" class="bg-amber-600 text-white text-xs font-bold px-3 py-1.5 rounded">啟用強制更新</button>
+                        <button onclick="triggerForceUpdate(false)" class="bg-stone-200 text-stone-700 text-xs font-bold px-3 py-1.5 rounded">解除</button>
+                    </div>
+                    <div class="text-xs text-stone-500">速率限制預設：單一來源 60 秒內超過 8 次診斷請求即觸發 180 分鐘（3 小時）自動停權與警報。</div>
+                </div>
+            </div>
+
+            <!-- Photo Reward Approval Section (Exclusive to Ki Nong Yang Admin) -->
+            <div class="bg-white p-5 rounded-xl shadow-sm border space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="font-bold text-stone-900 text-base">🎁 代表性作物照片貢獻審核與免費天數核發（祈農揚專屬權限）</h3>
+                    <span class="text-xs text-stone-500">針對同型別病理／生理徵狀評選最優樣本，核發計費期免費使用天數</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-amber-50 border-b text-amber-950">
+                                <th class="p-2.5">上傳時間</th>
+                                <th class="p-2.5">貢獻者資訊</th>
+                                <th class="p-2.5">徵狀型別 / 檔名</th>
+                                <th class="p-2.5">授權狀態</th>
+                                <th class="p-2.5">祈農揚核定免費天數</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-photo-list" class="divide-y">
+                            <tr>
+                                <td class="p-2.5 text-stone-500">預設範例</td>
+                                <td class="p-2.5">王大明 (0912-345-678)</td>
+                                <td class="p-2.5">炭疽病典型病斑 (<code>anthracnose_01.jpg</code>)</td>
+                                <td class="p-2.5"><span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">✅ 已同意授權使用</span></td>
+                                <td class="p-2.5 flex items-center gap-1.5">
+                                    <input type="number" id="reward-days-sample" value="14" min="0" max="365" class="w-16 border rounded px-2 py-1 text-xs"> 天
+                                    <button onclick="approvePhotoReward('王大明', 'reward-days-sample', this)" class="bg-emerald-700 text-white px-2.5 py-1 rounded font-bold">核定發放</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Security & Rate-Limit Alert Log -->
+            <div class="bg-white p-5 rounded-xl shadow-sm border space-y-3">
+                <h3 class="font-bold text-red-800 text-base">🚨 異常使用頻率（疑似爬蟲／蒸餾）3 小時停權通報紀錄</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-red-50 border-b text-red-900">
+                                <th class="p-2.5">觸發時間</th>
+                                <th class="p-2.5">來源身分 / 聯絡資料</th>
+                                <th class="p-2.5">異常原因</th>
+                                <th class="p-2.5">處置狀態</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-security-list" class="divide-y">
+                            <tr id="no-security-row">
+                                <td colspan="4" class="p-3 text-center text-stone-400">目前無異常高頻請求紀錄</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Case & Alert Log Table -->
+            <div class="bg-white p-5 rounded-xl shadow-sm border">
+                <h3 class="font-bold text-stone-900 text-base mb-3">🗂️ 診斷紀錄、使用者聯絡資訊與複雜個案通報清單</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-stone-100 border-b text-stone-600">
+                                <th class="p-2.5">時間</th>
+                                <th class="p-2.5">地區 / 身分</th>
+                                <th class="p-2.5">使用者 / 聯絡方式</th>
+                                <th class="p-2.5">病徵摘要</th>
+                                <th class="p-2.5">狀態分流</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-case-list" class="divide-y">
+                            <tr>
+                                <td class="p-2.5 text-stone-500">系統預設範例</td>
+                                <td class="p-2.5 font-bold">台灣 / 測試人員(安信分會)</td>
+                                <td class="p-2.5"><strong>翁崇哲</strong> | 📞 0922-049-032</td>
+                                <td class="p-2.5">十字花科高溫熱障礙、連日高溫強日照</td>
+                                <td class="p-2.5"><span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">條列報告完成</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Built-in Version Update Changelog Viewer -->
+            <div class="bg-white p-5 rounded-xl shadow-sm border">
+                <h3 class="font-bold text-stone-900 text-base mb-2">📅 版本更新與優化行事曆（docs/CHANGELOG.md 同步檢視）</h3>
+                <div class="bg-stone-50 border rounded-lg p-3.5 text-xs text-stone-700 space-y-2 leading-relaxed">
+                    <div><strong class="text-emerald-900">[v1.9.0-release] 2026-12-10</strong>：支援 Android 與 Apple iOS 雙平台；新增代表性照片授權與祈農揚後台核定免費天數獎勵；新增異常高頻請求（疑似爬蟲/蒸餾）自動停權 3 小時（HTTP 429）與後台警報通報；建立 <code>docs/CHANGELOG.md</code> 版本紀錄檔。</div>
+                    <div><strong class="text-stone-800">[v1.8.0-trial]</strong>：導入通用機能成分（海藻精、游離胺基酸、腐植酸、矽酸鉀等）與鹼性成分混用禁忌。</div>
+                    <div><strong class="text-stone-800">[v1.7.0-trial]</strong>：整合聯發生物科技（AGB）微生物肥料與台灣合法生物農藥。</div>
+                    <div><strong class="text-stone-800">[v1.6.0-trial]</strong>：台灣地區連結農業部「植物保護資訊系統」，海外地區以當地政府合法推薦藥物為主。</div>
+                    <div><strong class="text-stone-800">[v1.4.0-trial]</strong>：新增測試人員（安信分會 / 其他人員，必填姓名與電話）及其他身分類別完整聯絡資訊。</div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let currentLang = 'zh-TW';
+        let caseCount = 1;
+        let photoPendingCount = 0;
+        let alertCount = 0;
+        let customAnnouncement = null;
+        let voiceStepIndex = -1;
+        let funnelAnswers = {};
+        let currentUserProfile = {};
+        let requestTimestamps = [];
+        let isAccountSuspended = false;
+
+        // Hard Guardrail: Strictly block forbidden competitor brand mentions
+        const FORBIDDEN_BRANDS = [/廣威隆/gi, /Guang\s*Wei\s*Long/gi];
+        function sanitizeOutput(text) {
+            let clean = text;
+            FORBIDDEN_BRANDS.forEach(regex => {
+                clean = clean.replace(regex, '[已依系統規範過濾]');
+            });
+            return clean;
+        }
+
+        // Photo Consent Toggle
+        function togglePhotoInput() {
+            const agreed = document.getElementById('agree-photo-license').checked;
+            const fileInput = document.getElementById('crop-image');
+            const hint = document.getElementById('photo-lock-hint');
+            fileInput.disabled = !agreed;
+            if (agreed) {
+                fileInput.className = 'w-full text-xs border border-emerald-400 rounded-lg p-2 bg-white text-stone-800 cursor-pointer';
+                hint.innerText = currentLang === 'zh-TW'
+                    ? '✅ 已同意授權使用，您現在可以選擇或拍攝代表性照片上傳。'
+                    : '✅ License authorized. You may now select or capture a representative crop photo.';
+                hint.className = 'text-[11px] text-emerald-700 font-bold';
+            } else {
+                fileInput.value = '';
+                fileInput.className = 'w-full text-xs border border-stone-300 rounded-lg p-2 bg-stone-200 text-stone-400 cursor-not-allowed';
+                hint.innerText = currentLang === 'zh-TW'
+                    ? '🔒 請先勾選上方「同意授權使用照片」後，方可啟用照片上傳功能。'
+                    : '🔒 Please check the authorization box above before uploading photos.';
+                hint.className = 'text-[11px] text-amber-800 font-medium';
+            }
+        }
+
+        function handlePhotoSelected() {
+            const fileInput = document.getElementById('crop-image');
+            if (!document.getElementById('agree-photo-license').checked) {
+                fileInput.value = '';
+                alert('若不同意授權祈農揚有限公司使用照片，請勿上傳！');
+                return;
+            }
+            if (fileInput.files && fileInput.files[0]) {
+                const fileName = fileInput.files[0].name;
+                photoPendingCount++;
+                document.getElementById('stat-photos').innerText = `${photoPendingCount} 筆待核定天數`;
+
+                const photoTbody = document.getElementById('admin-photo-list');
+                const rowId = `reward-days-${Date.now()}`;
+                const now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+                const userLabel = `${currentUserProfile.name || '未命名用戶'} (${currentUserProfile.phone || '無電話'})`;
+                const descSnippet = (document.getElementById('symptom-desc').value.trim() || '待診斷作物徵狀').substring(0, 18);
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="p-2.5 text-stone-500">${now}</td>
+                    <td class="p-2.5 font-bold">${userLabel}</td>
+                    <td class="p-2.5">${descSnippet} (<code>${fileName}</code>)</td>
+                    <td class="p-2.5"><span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">✅ 已同意授權使用</span></td>
+                    <td class="p-2.5 flex items-center gap-1.5">
+                        <input type="number" id="${rowId}" value="7" min="0" max="365" class="w-16 border rounded px-2 py-1 text-xs"> 天
+                        <button onclick="approvePhotoReward('${currentUserProfile.name || '用戶'}', '${rowId}', this)" class="bg-emerald-700 text-white px-2.5 py-1 rounded font-bold">核定發放</button>
+                    </td>
+                `;
+                photoTbody.prepend(tr);
+            }
+        }
+
+        function approvePhotoReward(userName, inputId, btnEl) {
+            const days = document.getElementById(inputId).value;
+            btnEl.innerText = `已核發 ${days} 天`;
+            btnEl.disabled = true;
+            btnEl.className = 'bg-stone-400 text-white px-2.5 py-1 rounded font-bold cursor-default';
+            alert(`已由祈農揚有限公司後台核定：贈予「${userName}」於正式收費計費期免費使用 ${days} 天！`);
+        }
+
+        // Rate Limit & 3-Hour Suspension Logic
+        function checkRateLimit() {
+            if (isAccountSuspended) return false;
+            const now = Date.now();
+            requestTimestamps = requestTimestamps.filter(ts => now - ts < 60000);
+            requestTimestamps.push(now);
+            if (requestTimestamps.length > 5) {
+                triggerRateLimitLock('60 秒內連續發送超過 5 次高頻診斷請求（疑似程式爬蟲或蒸餾行為）');
+                return false;
+            }
+            return true;
+        }
+
+        function triggerRateLimitLock(reason) {
+            isAccountSuspended = true;
+            const unlockDate = new Date(Date.now() + 3 * 60 * 60 * 1000);
+            const unlockStr = unlockDate.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+            document.getElementById('rl-unlock-time').innerText = unlockStr;
+
+            if (currentLang === 'en') {
+                document.getElementById('rl-modal-title').innerText = 'Abnormal Usage Frequency - Access Suspended';
+                document.getElementById('rl-modal-desc').innerHTML = 'Abnormal high-frequency requests detected (HTTP 429). Your access is <strong>suspended for 3 hours (180 minutes)</strong> and reported to Ki Nong Yang Co., Ltd.';
+                document.getElementById('rl-countdown-box').innerText = `Please try again after 3 hours (Estimated unlock: ${unlockStr}).`;
+            }
+            document.getElementById('rate-limit-modal').classList.remove('hidden');
+
+            // Report alert to Admin Dashboard
+            alertCount++;
+            document.getElementById('stat-alerts').innerText = `${alertCount} 筆異常警報`;
+            const noSecRow = document.getElementById('no-security-row');
+            if (noSecRow) noSecRow.remove();
+
+            const secTbody = document.getElementById('admin-security-list');
+            const tr = document.createElement('tr');
+            const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+            const userSummary = currentUserProfile.name
+                ? `${currentUserProfile.name} | 📞 ${currentUserProfile.phone}`
+                : '未登入訪客 / 裝置端';
+            tr.innerHTML = `
+                <td class="p-2.5 text-stone-500">${nowStr}</td>
+                <td class="p-2.5 font-bold">${userSummary}</td>
+                <td class="p-2.5 text-red-700">${reason}</td>
+                <td class="p-2.5"><span class="bg-red-600 text-white px-2 py-0.5 rounded font-bold">⛔ 已停權 3 小時（預計 ${unlockStr} 恢復）</span></td>
+            `;
+            secTbody.prepend(tr);
+        }
+
+        function dismissRateLimitForDemo() {
+            isAccountSuspended = false;
+            requestTimestamps = [];
+            document.getElementById('rate-limit-modal').classList.add('hidden');
+        }
+
+        const VOICE_FUNNEL = {
+            'zh-TW': [
+                {
+                    key: 'crop_type',
+                    q: '第 1 題（共 4 題）：請問您目前種植的是哪一類作物？例如葉菜類、果樹或瓜果類？',
+                    options: ['十字花科葉菜', '果樹類（芒果/柑橘/蓮霧）', '瓜果茄科（番茄/小黃瓜）', '陽台香草與觀葉植物']
+                },
+                {
+                    key: 'climate_temp',
+                    q: '第 2 題（共 4 題）：最近一週田間的氣候與溫度如何？是否有連續高溫、強日照或大雨淹水？',
+                    options: ['連續高溫超過34度且強日照', '連日豪雨造成根部積水', '日夜溫差劇烈或冷鋒來襲', '溫室通風不良且悶熱']
+                },
+                {
+                    key: 'symptom_part',
+                    q: '第 3 題（共 4 題）：作物的異常狀況主要出現在哪個部位？是老葉黃化、新葉捲曲，還是發現蟲害或病斑？',
+                    options: ['葉緣焦枯與新葉捲曲（生理障礙）', '整體生長停滯、開根不良', '葉背發現蚜蟲/粉蝨/紅蜘蛛', '葉片出現水浸狀病斑或黴層']
+                },
+                {
+                    key: 'soil_water',
+                    q: '第 4 題（共 4 題）：最後確認土壤與給水狀況，目前土壤偏乾、過濕，還是有鹽分累積結白霜？',
+                    options: ['表土乾燥、水分蒸散過快', '土壤黏重排水不良、過濕', '長期化肥累積、土壤偏酸或鹽化', '一般正常給水管理']
+                }
+            ],
+            'en': [
+                {
+                    key: 'crop_type',
+                    q: 'Question 1 of 4: What type of crop are you growing? For example, leafy greens, fruit trees, or fruiting vegetables?',
+                    options: ['Cruciferous Leafy Greens', 'Orchard Fruit Trees', 'Fruiting Vegetables (Tomato/Cucumber)', 'Balcony Herbs & Ornamentals']
+                },
+                {
+                    key: 'climate_temp',
+                    q: 'Question 2 of 4: How has the weather and temperature been over the past week? Any heatwaves, heavy rain, or sudden cold?',
+                    options: ['Consecutive heat >34°C & intense sun', 'Heavy rain & waterlogging', 'Sharp day-night temperature swings', 'Poor greenhouse ventilation']
+                },
+                {
+                    key: 'symptom_part',
+                    q: 'Question 3 of 4: Where do the symptoms mainly appear? Leaf margin scorching, stunted growth, or visible pests/lesions?',
+                    options: ['Leaf margin scorching & curling', 'Stunted growth & weak root uptake', 'Aphids / whiteflies / mites on leaves', 'Water-soaked spots or fungal mold']
+                },
+                {
+                    key: 'soil_water',
+                    q: 'Question 4 of 4: Finally, how is the soil moisture and condition? Too dry, waterlogged, or high salinity?',
+                    options: ['Dry topsoil & rapid transpiration', 'Waterlogged & poor drainage', 'High EC / fertilizer salt buildup', 'Normal irrigation schedule']
+                }
+            ]
+        };
+
+        const I18N = {
+            'zh-TW': {
+                headerSubtitle: 'AI 農業技術支援與氣候逆境顧問系統 v1.9.0-release',
+                announcementBadge: '📢 公告：',
+                defaultAnnouncement: '歡迎使用祈農揚 v1.9！支援 Android / iOS 雙平台，新增「代表性作物照片貢獻獎勵」與異常高頻流量保護機制。',
+                p1Badge: '步驟 1 / 3：隱私與定位宣告',
+                p1Title: 'GPS 定位與資料使用說明',
+                p1Content: `<p>為提供精準的<strong>微氣候分析</strong>與<strong>區域性生理障礙診斷</strong>，本系統需取得您的田間 GPS 座標與環境參數。</p>
+                    <ul class="list-disc pl-5 space-y-1 text-stone-600">
+                        <li>定位資訊僅用於比對當地氣象站溫濕度、日照與逆境預警。</li>
+                        <li>系統<strong>絕不收集或外洩</strong>您的個人隱私資料至無關第三方。</li>
+                        <li>若出現異常高頻請求（疑似程式爬蟲或蒸餾行為），系統將自動暫停權限 3 小時以保障服務品質。</li>
+                    </ul>`,
+                p1Checkbox: '我已閱讀並同意上述隱私權與定位使用宣告',
+                p1Back: '語言選擇',
+                p1Next: '同意並繼續',
+                agreeAlert: '請先勾選同意隱私權與定位使用宣告',
+                p2Badge: '步驟 2 / 3：身分別與聯絡資料設定',
+                p2Title: '請選擇您的使用身分',
+                p2Subtitle: '系統將依您的地區與身分，提供專屬技術支援與個案追蹤服務。',
+                p2RegionLabel: '所在地區',
+                optTw: '台灣地區 (Trial 免費試用中 / 正式版 NT$60/月)',
+                optOverseas: '海外地區 Overseas (Trial 免費試用中 / 正式版 US$2/月)',
+                p2RoleLabel: '身分類別',
+                roleTesterTitle: '測試人員（內測專屬通道）',
+                roleTesterDesc: '分會夥伴與受邀測試人員專用',
+                testerChapterLabel: '測試人員類別選項 *',
+                optChapterAnxin: '安信分會（BNI 台北市中心區）',
+                optChapterOther: '其他人員',
+                testerNameLabel: '姓名 *',
+                testerNamePlaceholder: '請填入您的姓名（例如：王大明）',
+                testerPhoneLabel: '聯絡電話 *',
+                testerPhonePlaceholder: '例如：0912-345-678',
+                roleFarmerTitle: '農民 / 農場經營者',
+                roleFarmerDesc: '田間作物栽培、生理障礙與抗逆境管理',
+                roleDealerTitle: '農業資材行 / 經銷夥伴',
+                roleDealerDesc: '協助農友診斷與技術諮詢支援',
+                rolePublicTitle: '一般民眾 / 家庭園藝',
+                rolePublicDesc: '陽台盆栽、無毒居家綠化照護',
+                roleOtherTitle: '其他（手動填入身分）',
+                roleOtherPlaceholder: '例如：景觀設計、園藝治療、企業ESG...',
+                contactSectionTitle: '📋 基本聯絡資料（供技術追蹤、獎勵天數核發與顧問聯繫）',
+                contactNameLabel: '人名 / 聯絡人姓名 *',
+                contactNamePlaceholder: '請輸入您的真實姓名或稱呼',
+                contactEmailLabel: '電子郵件信箱 (Email) *',
+                contactPhoneLabel: '聯絡電話 *',
+                contactPhonePlaceholder: '例如：0912-345-678',
+                contactAddressLabel: '聯絡住址（非強制選項 / 選填）',
+                contactAddressPlaceholder: '選填：縣市鄉鎮或田區位置',
+                p2Back: '上一步',
+                p2Next: '進入診斷系統',
+                p3RoleLabel: '目前身分：',
+                p3SwitchRole: '切換身分',
+                voiceTitle: 'AI 語音導引診斷精靈（新手推薦）',
+                voiceSubtitle: '逐步語音詢問氣候、溫度與作物條件，縮小診斷範圍',
+                btnStartVoice: '▶️ 啟動 AI 語音逐步引導提問',
+                btnMicText: '語音回答',
+                btnVoiceNext: '下一題',
+                p3ModeLabel: '診斷評估重點',
+                optCatAbiotic: '1. 氣候逆境與生理障礙分析（系統預設優先）',
+                optCatPest: '2. 病蟲害診斷與合法推薦用藥查詢（依所在地區法定推薦藥物為準）',
+                p3ImgLabel: '1. 拍攝或上傳作物異常照片（選填）',
+                p3DescLabel: '2. 病徵與田間狀況摘要（語音引導後自動填入）',
+                p3DescPlaceholder: '例如：高溫連日無雨後，葉緣出現焦枯捲曲；或葉背發現蚜蟲/粉蝨危害...',
+                p3JsonLabel: '3. 環境與氣候條件 JSON（自動收斂參數）',
+                p3SampleJson: '帶入範例數據',
+                p3ComplexLabel: '模擬「複雜個案 / 突發異常」觸發顧問通報：',
+                p3RunBtn: '產出條列式診斷與解決方案報告',
+                reportTitle: '📋 診斷分析與解決方案報告',
+                secAssessment: '🔍 一、核心狀況判斷（生理障礙優先）',
+                secSolution: '🛠️ 二、條列式對應解決方案（含通用機能成分與資材建議）',
+                secRisk: '⚠️ 三、風險提示與操作禁忌',
+                ppLinkBtn: '🔗 前往植物保護資訊系統查詢合法用藥',
+                aphiaLinkBtn: '📋 防檢署農藥資訊服務網',
+                badgeNormal: '✅ 標準自動診斷',
+                badgeComplex: '🚨 異常/複雜個案',
+                consultantTitle: '🚨 已優先通報首席顧問（翁崇哲）',
+                consultantDesc: '系統偵測到本案涉及複合型逆境或異常身分需求，已同步推播至管理員後台進行一對一個案處理。',
+                consultantPhone: '專線聯繫：0922-049-032（祈農揚有限公司）'
+            },
+            'en': {
+                headerSubtitle: 'AI Agricultural Tech Support & Climate Resilience v1.9.0-release',
+                announcementBadge: '📢 Notice:',
+                defaultAnnouncement: 'Welcome to Ki Nong Yang v1.9 (Android & iOS)! Featuring Representative Crop Photo Rewards & 3-Hour Rate-Limit Protection.',
+                p1Badge: 'Step 1 / 3: Privacy & GPS Declaration',
+                p1Title: 'GPS Location & Data Usage Notice',
+                p1Content: `<p>To provide accurate <strong>microclimate analysis</strong> and <strong>regional physiological disorder diagnosis</strong>, this app requires field GPS coordinates and environmental parameters.</p>
+                    <ul class="list-disc pl-5 space-y-1 text-stone-600">
+                        <li>Location data is strictly used to match local weather station temperature, humidity, and stress alerts.</li>
+                        <li>We <strong>never collect or disclose</strong> your personal private data to unrelated third parties.</li>
+                        <li>Abnormal high-frequency requests trigger an automatic 3-hour cooldown suspension to protect system resources.</li>
+                    </ul>`,
+                p1Checkbox: 'I have read and agree to the Privacy & GPS Location Notice',
+                p1Back: 'Language',
+                p1Next: 'Agree & Continue',
+                agreeAlert: 'Please check the box to agree to the Privacy & GPS Notice first.',
+                p2Badge: 'Step 2 / 3: Role & Contact Setup',
+                p2Title: 'Select Your User Role',
+                p2Subtitle: 'Technical support and follow-up advisory are tailored to your region and profile.',
+                p2RegionLabel: 'Region',
+                optTw: 'Taiwan (Free Trial / Standard NT$60/mo)',
+                optOverseas: 'Overseas / International (Free Trial / Standard US$2/mo)',
+                p2RoleLabel: 'User Identity',
+                roleTesterTitle: 'Tester (Internal Beta Channel)',
+                roleTesterDesc: 'Dedicated channel for BNI chapter & invited beta testers',
+                testerChapterLabel: 'Tester Group Option *',
+                optChapterAnxin: 'Anxin Chapter (BNI Taipei Central)',
+                optChapterOther: 'Other Personnel',
+                testerNameLabel: 'Full Name *',
+                testerNamePlaceholder: 'Enter your name (e.g., Alex Chen)',
+                testerPhoneLabel: 'Contact Phone *',
+                testerPhonePlaceholder: 'e.g., +886-912-345-678',
+                roleFarmerTitle: 'Farmer / Grower',
+                roleFarmerDesc: 'Field crop cultivation, physiological disorders & stress management',
+                roleDealerTitle: 'Agri-Input Dealer / Distributor',
+                roleDealerDesc: 'Assisting growers with diagnostics and technical advisory',
+                rolePublicTitle: 'General Public / Home Gardening',
+                rolePublicDesc: 'Balcony plants & non-toxic home gardening care',
+                roleOtherTitle: 'Other (Specify Role Manually)',
+                roleOtherPlaceholder: 'e.g., Landscape Architect, Horticultural Therapy, Corporate ESG...',
+                contactSectionTitle: '📋 Contact Information (For Follow-up & Reward Allocation)',
+                contactNameLabel: 'Full Name *',
+                contactNamePlaceholder: 'Enter your full name',
+                contactEmailLabel: 'Email Address *',
+                contactPhoneLabel: 'Contact Phone *',
+                contactPhonePlaceholder: 'e.g., +886-912-345-678',
+                contactAddressLabel: 'Address (Optional)',
+                contactAddressPlaceholder: 'Optional: City, district, or farm location',
+                p2Back: 'Back',
+                p2Next: 'Start Diagnosis',
+                p3RoleLabel: 'Current Role:',
+                p3SwitchRole: 'Change Role',
+                voiceTitle: 'Voice AI Guided Funnel (Beginner Friendly)',
+                voiceSubtitle: 'Step-by-step voice prompts on climate & temperature to narrow down causes',
+                btnStartVoice: '▶️ Start Voice AI Guided Questions',
+                btnMicText: 'Speak',
+                btnVoiceNext: 'Next',
+                p3ModeLabel: 'Diagnostic Assessment Focus',
+                optCatAbiotic: '1. Abiotic Stress & Physiological Disorder (Default Priority)',
+                optCatPest: '2. Pest & Disease Diagnosis (Local Government Registered Pesticides)',
+                p3ImgLabel: '1. Capture or Upload Crop Photo (Optional)',
+                p3DescLabel: '2. Symptom & Field Condition Summary (Auto-filled via Voice Guide)',
+                p3DescPlaceholder: 'e.g., Leaf margin scorching after heatwaves, or aphids/whiteflies found...',
+                p3JsonLabel: '3. Environmental & Climate JSON (Auto-converged)',
+                p3SampleJson: 'Load Sample JSON',
+                p3ComplexLabel: 'Simulate "Complex Case / Anomaly" Consultant Alert:',
+                p3RunBtn: 'Generate Bulleted Diagnostic Report',
+                reportTitle: '📋 Diagnostic Analysis & Action Plan',
+                secAssessment: '🔍 1. Core Condition Assessment (Physiological Priority)',
+                secSolution: '🛠️ 2. Bulleted Actionable Solutions (Active Ingredients & Inputs)',
+                secRisk: '⚠️ 3. Risks & Operational Contraindications',
+                ppLinkBtn: '🔗 Open Taiwan Plant Protection System',
+                aphiaLinkBtn: '📋 APHIA Pesticide Info Portal',
+                badgeNormal: '✅ Standard Diagnosis',
+                badgeComplex: '🚨 Anomaly / Complex Case',
+                consultantTitle: '🚨 Priority Alert Sent to Principal Consultant (Newman Weng)',
+                consultantDesc: 'Complex abiotic stress or custom identity detected. This case has been escalated to the admin console for 1-on-1 expert handling.',
+                consultantPhone: 'Direct Hotline: +886-922-049-032 (Ki Nong Yang Co., Ltd.)'
+            }
+        };
+
+        function speakText(text) {
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = currentLang === 'zh-TW' ? 'zh-TW' : 'en-US';
+            utter.rate = 1.0;
+            window.speechSynthesis.speak(utter);
+        }
+
+        function speakCurrentQuestion() {
+            if (voiceStepIndex >= 0 && voiceStepIndex < VOICE_FUNNEL[currentLang].length) {
+                speakText(VOICE_FUNNEL[currentLang][voiceStepIndex].q);
+            }
+        }
+
+        function startVoiceWizard() {
+            voiceStepIndex = 0;
+            funnelAnswers = {};
+            document.getElementById('btn-start-voice').classList.add('hidden');
+            document.getElementById('btn-replay-voice').classList.remove('hidden');
+            document.getElementById('voice-quick-options').classList.remove('hidden');
+            document.getElementById('voice-input-row').classList.remove('hidden');
+            renderVoiceStep();
+        }
+
+        function renderVoiceStep() {
+            const steps = VOICE_FUNNEL[currentLang];
+            const step = steps[voiceStepIndex];
+            document.getElementById('voice-step-indicator').innerText = currentLang === 'zh-TW'
+                ? `引導進度：${voiceStepIndex + 1} / ${steps.length}`
+                : `Guided Step: ${voiceStepIndex + 1} / ${steps.length}`;
+            document.getElementById('voice-question-text').innerText = step.q;
+            document.getElementById('voice-answer-input').value = '';
+
+            const optContainer = document.getElementById('voice-quick-options');
+            optContainer.innerHTML = '';
+            step.options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'bg-emerald-800 hover:bg-emerald-700 text-emerald-100 border border-emerald-600 rounded-full px-2.5 py-1 text-[11px] transition';
+                btn.innerText = opt;
+                btn.onclick = () => {
+                    document.getElementById('voice-answer-input').value = opt;
+                    submitVoiceStep();
+                };
+                optContainer.appendChild(btn);
+            });
+
+            speakText(step.q);
+        }
+
+        function startSpeechRecognition() {
+            const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRec) {
+                alert(currentLang === 'zh-TW'
+                    ? '目前瀏覽器不支援直接語音辨識，請直接點選上方條件標籤或輸入文字！'
+                    : 'Speech recognition is not supported in this browser. Please tap a quick option or type your answer.');
+                return;
+            }
+            const recognition = new SpeechRec();
+            recognition.lang = currentLang === 'zh-TW' ? 'zh-TW' : 'en-US';
+            const micBtn = document.getElementById('btn-mic');
+            micBtn.classList.add('voice-pulse');
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                document.getElementById('voice-answer-input').value = transcript;
+                micBtn.classList.remove('voice-pulse');
+            };
+            recognition.onerror = () => micBtn.classList.remove('voice-pulse');
+            recognition.onend = () => micBtn.classList.remove('voice-pulse');
+            recognition.start();
+        }
+
+        function submitVoiceStep() {
+            const steps = VOICE_FUNNEL[currentLang];
+            const val = document.getElementById('voice-answer-input').value.trim();
+            if (!val) {
+                alert(currentLang === 'zh-TW' ? '請選擇或輸入本題條件' : 'Please select or enter an answer');
+                return;
+            }
+            funnelAnswers[steps[voiceStepIndex].key] = val;
+
+            if (steps[voiceStepIndex].key === 'symptom_part' &&
+                (val.includes('蚜蟲') || val.includes('粉蝨') || val.includes('病斑') || val.includes('aphids') || val.includes('spots'))) {
+                document.getElementById('diag-category').value = 'pest_disease';
+            }
+
+            const conf = 60 + (voiceStepIndex + 1) * 9;
+            document.getElementById('confidence-badge').innerText = currentLang === 'zh-TW'
+                ? `可信度：${conf}%`
+                : `Confidence: ${conf}%`;
+
+            voiceStepIndex++;
+            if (voiceStepIndex < steps.length) {
+                renderVoiceStep();
+            } else {
+                finishVoiceWizard();
+            }
+        }
+
+        function finishVoiceWizard() {
+            const doneMsg = currentLang === 'zh-TW'
+                ? '✅ 條件引導完成！已自動幫您縮小診斷範圍並填入病徵與環境參數，請點擊下方按鈕產出條列式報告。'
+                : '✅ Guided funnel complete! Parameters have been converged and auto-filled below. Tap the button to generate your bulleted report.';
+            document.getElementById('voice-step-indicator').innerText = currentLang === 'zh-TW' ? '已完成 4/4 項條件收斂' : '4/4 Conditions Converged';
+            document.getElementById('voice-question-text').innerText = doneMsg;
+            document.getElementById('voice-quick-options').classList.add('hidden');
+            document.getElementById('voice-input-row').classList.add('hidden');
+            document.getElementById('btn-replay-voice').classList.add('hidden');
+            document.getElementById('btn-start-voice').classList.remove('hidden');
+            document.getElementById('btn-start-voice').innerText = currentLang === 'zh-TW' ? '🔄 重新進行語音引導' : '🔄 Restart Voice Guide';
+
+            document.getElementById('symptom-desc').value =
+                `[${funnelAnswers.crop_type}] ${funnelAnswers.climate_temp}；主要徵狀：${funnelAnswers.symptom_part}；土壤水分：${funnelAnswers.soil_water}`;
+            document.getElementById('env-json').value = JSON.stringify({
+                guided_funnel: funnelAnswers,
+                diagnostic_confidence_pct: 96
+            }, null, 2);
+
+            speakText(currentLang === 'zh-TW'
+                ? '條件收集完成，已為您縮小診斷範圍，請點擊下方按鈕查看條列式解決方案。'
+                : 'Conditions collected. Please tap below to view your bulleted solutions.');
+        }
+
+        function applyLanguage(lang) {
+            currentLang = lang;
+            const t = I18N[lang];
+            document.getElementById('header-subtitle').innerText = t.headerSubtitle;
+            document.getElementById('announcement-badge').innerText = t.announcementBadge;
+            if (!customAnnouncement) {
+                document.getElementById('announcement-text').innerText = t.defaultAnnouncement;
+            }
+            document.getElementById('p1-badge').innerText = t.p1Badge;
+            document.getElementById('p1-title').innerText = t.p1Title;
+            document.getElementById('p1-content').innerHTML = t.p1Content;
+            document.getElementById('p1-checkbox-label').innerText = t.p1Checkbox;
+            document.getElementById('p1-back-btn').innerText = t.p1Back;
+            document.getElementById('p1-next-btn').innerText = t.p1Next;
+
+            document.getElementById('p2-badge').innerText = t.p2Badge;
+            document.getElementById('p2-title').innerText = t.p2Title;
+            document.getElementById('p2-subtitle').innerText = t.p2Subtitle;
+            document.getElementById('p2-region-label').innerText = t.p2RegionLabel;
+            document.getElementById('opt-region-tw').innerText = t.optTw;
+            document.getElementById('opt-region-overseas').innerText = t.optOverseas;
+            document.getElementById('p2-role-label').innerText = t.p2RoleLabel;
+            document.getElementById('role-tester-title').innerText = t.roleTesterTitle;
+            document.getElementById('role-tester-desc').innerText = t.roleTesterDesc;
+            document.getElementById('tester-chapter-label').innerText = t.testerChapterLabel;
+            document.getElementById('opt-chapter-anxin').innerText = t.optChapterAnxin;
+            document.getElementById('opt-chapter-other').innerText = t.optChapterOther;
+            document.getElementById('tester-name-label').innerText = t.testerNameLabel;
+            document.getElementById('tester-name').placeholder = t.testerNamePlaceholder;
+            document.getElementById('tester-phone-label').innerText = t.testerPhoneLabel;
+            document.getElementById('tester-phone').placeholder = t.testerPhonePlaceholder;
+            document.getElementById('role-farmer-title').innerText = t.roleFarmerTitle;
+            document.getElementById('role-farmer-desc').innerText = t.roleFarmerDesc;
+            document.getElementById('role-dealer-title').innerText = t.roleDealerTitle;
+            document.getElementById('role-dealer-desc').innerText = t.roleDealerDesc;
+            document.getElementById('role-public-title').innerText = t.rolePublicTitle;
+            document.getElementById('role-public-desc').innerText = t.rolePublicDesc;
+            document.getElementById('role-other-title').innerText = t.roleOtherTitle;
+            document.getElementById('other-identity-input').placeholder = t.roleOtherPlaceholder;
+
+            document.getElementById('contact-section-title').innerText = t.contactSectionTitle;
+            document.getElementById('contact-name-label').innerText = t.contactNameLabel;
+            document.getElementById('contact-name').placeholder = t.contactNamePlaceholder;
+            document.getElementById('contact-email-label').innerText = t.contactEmailLabel;
+            document.getElementById('contact-phone-label').innerText = t.contactPhoneLabel;
+            document.getElementById('contact-phone').placeholder = t.contactPhonePlaceholder;
+            document.getElementById('contact-address-label').innerText = t.contactAddressLabel;
+            document.getElementById('contact-address').placeholder = t.contactAddressPlaceholder;
+            document.getElementById('p2-back-btn').innerText = t.p2Back;
+            document.getElementById('p2-next-btn').innerText = t.p2Next;
+
+            document.getElementById('p3-current-role-label').innerText = t.p3RoleLabel;
+            document.getElementById('p3-switch-role-btn').innerText = t.p3SwitchRole;
+            document.getElementById('voice-title').innerText = t.voiceTitle;
+            document.getElementById('voice-subtitle').innerText = t.voiceSubtitle;
+            document.getElementById('btn-start-voice').innerText = t.btnStartVoice;
+            document.getElementById('btn-mic-text').innerText = t.btnMicText;
+            document.getElementById('btn-voice-next').innerText = t.btnVoiceNext;
+            document.getElementById('p3-mode-label').innerText = t.p3ModeLabel;
+            document.getElementById('opt-cat-abiotic').innerText = t.optCatAbiotic;
+            document.getElementById('opt-cat-pest').innerText = t.optCatPest;
+            document.getElementById('p3-img-label').innerText = t.p3ImgLabel;
+            document.getElementById('p3-desc-label').innerText = t.p3DescLabel;
+            document.getElementById('symptom-desc').placeholder = t.p3DescPlaceholder;
+            document.getElementById('p3-json-label').innerText = t.p3JsonLabel;
+            document.getElementById('p3-sample-json-btn').innerText = t.p3SampleJson;
+            document.getElementById('p3-complex-label').innerText = t.p3ComplexLabel;
+            document.getElementById('p3-run-btn').innerText = t.p3RunBtn;
+            document.getElementById('report-title').innerText = t.reportTitle;
+            document.getElementById('sec-assessment-title').innerText = t.secAssessment;
+            document.getElementById('sec-solution-title').innerText = t.secSolution;
+            document.getElementById('sec-risk-title').innerText = t.secRisk;
+            document.getElementById('pp-link-btn').innerText = t.ppLinkBtn;
+            document.getElementById('aphia-link-btn').innerText = t.aphiaLinkBtn;
+            document.getElementById('consultant-title').innerText = t.consultantTitle;
+            document.getElementById('consultant-desc').innerText = t.consultantDesc;
+            document.getElementById('consultant-phone').innerText = t.consultantPhone;
+        }
+
+        function selectLanguage(lang) {
+            applyLanguage(lang);
+            document.getElementById('user-region').value = lang === 'en' ? 'OVERSEAS' : 'TW';
+            goToStep('step-privacy');
+        }
+
+        function openSplash() {
+            switchView('app');
+            goToStep('step-splash');
+        }
+
+        function switchView(view) {
+            document.getElementById('view-app').classList.toggle('hidden', view !== 'app');
+            document.getElementById('view-admin').classList.toggle('hidden', view !== 'admin');
+            document.getElementById('btn-view-app').className = view === 'app'
+                ? 'px-2.5 py-1.5 rounded text-xs font-semibold bg-emerald-600 text-white shadow'
+                : 'px-2.5 py-1.5 rounded text-xs font-semibold bg-emerald-950 text-emerald-200';
+            document.getElementById('btn-view-admin').className = view === 'admin'
+                ? 'px-2.5 py-1.5 rounded text-xs font-semibold bg-emerald-600 text-white shadow'
+                : 'px-2.5 py-1.5 rounded text-xs font-semibold bg-emerald-950 text-emerald-200';
+        }
+
+        function goToStep(stepId) {
+            if (stepId === 'step-identity' && !document.getElementById('agree-privacy').checked) {
+                alert(I18N[currentLang].agreeAlert);
+                return;
+            }
+            ['step-splash', 'step-privacy', 'step-identity', 'step-diagnosis'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById(stepId).classList.remove('hidden');
+        }
+
+        function handleIdentityChange() {
+            const selected = document.querySelector('input[name="identity"]:checked').value;
+            const isTester = selected === 'tester';
+            document.getElementById('tester-fields-box').classList.toggle('hidden', !isTester);
+            document.getElementById('other-identity-input').classList.toggle('hidden', selected !== 'other');
+            document.getElementById('standard-contact-box').classList.toggle('hidden', isTester);
+        }
+
+        function confirmIdentity() {
+            const region = document.getElementById('user-region').value;
+            const regionLabel = currentLang === 'zh-TW'
+                ? (region === 'TW' ? '台灣' : '海外')
+                : (region === 'TW' ? 'Taiwan' : 'Overseas');
+            const roleVal = document.querySelector('input[name="identity"]:checked').value;
+
+            if (roleVal === 'tester') {
+                const chapter = document.getElementById('tester-chapter').value;
+                const tName = document.getElementById('tester-name').value.trim();
+                const tPhone = document.getElementById('tester-phone').value.trim();
+                if (!tName || !tPhone) {
+                    alert(currentLang === 'zh-TW'
+                        ? '請完整填寫測試人員的「姓名」與「聯絡電話」！'
+                        : 'Please enter both Tester Name and Contact Phone!');
+                    return;
+                }
+                const chapterDisplay = currentLang === 'zh-TW'
+                    ? chapter
+                    : (chapter === '安信分會' ? 'Anxin Chapter' : 'Other Personnel');
+                currentUserProfile = {
+                    roleVal: 'tester',
+                    roleDisplay: currentLang === 'zh-TW' ? `測試人員(${chapter})` : `Tester(${chapterDisplay})`,
+                    name: tName,
+                    chapter: chapter,
+                    email: '-',
+                    phone: tPhone,
+                    address: '-'
+                };
+                document.getElementById('display-identity').innerText = `${regionLabel} - 測試人員（${chapterDisplay}：${tName}）`;
+            } else {
+                const cName = document.getElementById('contact-name').value.trim();
+                const cEmail = document.getElementById('contact-email').value.trim();
+                const cPhone = document.getElementById('contact-phone').value.trim();
+                const cAddress = document.getElementById('contact-address').value.trim();
+                const customRole = document.getElementById('other-identity-input').value.trim();
+
+                if (!cName || !cEmail || !cPhone) {
+                    alert(currentLang === 'zh-TW'
+                        ? '請完整填寫必填欄位：人名、電子郵件信箱與聯絡電話！（住址為選填）'
+                        : 'Please fill in required fields: Name, Email, and Phone! (Address is optional)');
+                    return;
+                }
+                if (!cEmail.includes('@')) {
+                    alert(currentLang === 'zh-TW' ? '請輸入有效的電子郵件信箱格式！' : 'Please enter a valid email address!');
+                    return;
+                }
+
+                const roleMap = {
+                    'zh-TW': { farmer: '農民', dealer: '資材店', public: '一般民眾', other: customRole ? `其他(${customRole})` : '其他(未填寫)' },
+                    'en': { farmer: 'Farmer', dealer: 'Agri-Dealer', public: 'Public', other: customRole ? `Other(${customRole})` : 'Other(Unspecified)' }
+                };
+                const rDisplay = roleMap[currentLang][roleVal];
+
+                currentUserProfile = {
+                    roleVal: roleVal,
+                    roleDisplay: rDisplay,
+                    name: cName,
+                    chapter: '',
+                    email: cEmail,
+                    phone: cPhone,
+                    address: cAddress || (currentLang === 'zh-TW' ? '未填寫' : 'Not provided')
+                };
+                document.getElementById('display-identity').innerText = `${regionLabel} - ${rDisplay}（${cName}）`;
+            }
+
+            goToStep('step-diagnosis');
+        }
+
+        function fillSampleJson() {
+            document.getElementById('env-json').value = JSON.stringify({
+                "crop": currentLang === 'zh-TW' ? "十字花科葉菜" : "Cruciferous Leafy Greens",
+                "temp_c": 35.8,
+                "humidity_pct": 45,
+                "stress_factor": currentLang === 'zh-TW' ? "極端高溫與強日照" : "Extreme heat & high solar radiation"
+            }, null, 2);
+        }
+
+        function renderBullets(elementId, items) {
+            const ul = document.getElementById(elementId);
+            ul.innerHTML = '';
+            items.forEach(item => {
+                const li = document.createElement('li');
+                li.innerHTML = sanitizeOutput(item);
+                ul.appendChild(li);
+            });
+        }
+
+        function runDiagnosis() {
+            if (!checkRateLimit()) return;
+
+            const t = I18N[currentLang];
+            const region = document.getElementById('user-region').value;
+            const roleVal = document.querySelector('input[name="identity"]:checked').value;
+            const customIdentity = document.getElementById('other-identity-input').value.trim();
+            const desc = document.getElementById('symptom-desc').value.trim() || (currentLang === 'zh-TW' ? '高溫逆境導致生長停滯與葉緣微捲' : 'Heat stress causing stunted growth and leaf curling');
+            const diagCat = document.getElementById('diag-category').value;
+            const isPestCase = diagCat === 'pest_disease' || /蟲|蚜|蟎|蛾|斑|黴|病|aphid|mite|pest|fungal/i.test(desc);
+            const isComplex = document.getElementById('simulate-complex').checked || (roleVal === 'other' && !customIdentity);
+
+            const assessments = currentLang === 'zh-TW' ? [
+                isPestCase
+                    ? `<strong>主要判讀結果</strong>：複合型狀況（兼具田間環境逆境與病蟲害危害徵兆），須同步進行微生物根圈強健與所在地法定合法推薦藥劑精準防治。`
+                    : `<strong>主要判讀結果</strong>：作物處於非生物逆境（高溫/水分蒸散失衡）引發之生理障礙，非單純病原菌感染。`,
+                `<strong>關鍵條件收斂</strong>：依據輸入環境條件（${desc.substring(0, 32)}...），植株逆境耐受度與養分傳導效率受阻。`,
+                `<strong>調理優先順序</strong>：優先透過<strong>海藻精、游離胺基酸、腐植酸</strong>等生物刺激與機能成分穩定細胞滲透壓，並建立益生菌相以減少化學藥劑依賴。`
+            ] : [
+                isPestCase
+                    ? `<strong>Primary Diagnosis</strong>: Combined abiotic stress and pest/disease pressure detected. Apply integrated microbial root care and locally registered treatments.`
+                    : `<strong>Primary Diagnosis</strong>: Physiological disorder triggered by abiotic stress (heat/transpiration imbalance), rather than primary pathogen infection.`,
+                `<strong>Converged Conditions</strong>: Based on field inputs (${desc.substring(0, 32)}...), root water uptake and nutrient translocation are impaired.`,
+                `<strong>Priority Action</strong>: Stabilize plant osmotic pressure using functional ingredients such as <strong>Seaweed Extract, Free Amino Acids, and Humic Acids</strong>, and reduce unnecessary chemical inputs.`
+            ];
+
+            let solutions = [];
+            if (region === 'TW' && (roleVal === 'farmer' || roleVal === 'tester')) {
+                solutions = currentLang === 'zh-TW' ? [
+                    `<strong>【根圈環境與微生物協同｜灌根處理】</strong>：若土壤偏酸或鹽分累積，建議補充<strong>腐植酸／黃腐酸（Humic & Fulvic Acids）</strong>或祈農揚「<strong>富鉀天下（Sequel O.K. 鹼性配方）</strong>」調整酸鹼度，並搭配<strong>聯發生物科技（AGB）微生物肥料</strong>「<strong>溶磷菌（Fert P）</strong>」及「<strong>菌根菌（Fert-VAM）</strong>」促進開根與磷肥吸收。`,
+                    `<strong>【抗逆境與細胞修復｜葉面噴灑】</strong>：建議導入<strong>海藻精（Seaweed Extract）</strong>、<strong>游離胺基酸（Free Amino Acids）</strong>及<strong>甜菜鹼（Glycine Betaine）</strong>等抗逆境機能成分，並可搭配祈農揚「<strong>農餘（Gremore）</strong>」與「<strong>亮農（Brightish）</strong>」快速緩解熱障礙並提升耐受度。`,
+                    `<strong>【葉片厚實與醣類累積｜葉面噴灑】</strong>：生長期可補充<strong>矽酸鉀（Potassium Silicate）</strong>、<strong>螯合鈣鎂硼（Chelated Ca/Mg/B）</strong>或祈農揚「<strong>葉厚大（Leafengine）</strong>」及「<strong>緻農（Qflavor 醣類配方）</strong>」，強化細胞壁硬度與碳水化合物累積（十字花科實測可縮短約 1/4 採收期）。`
+                ] : [
+                    `<strong>[Rhizosphere & Microbial Synergy | Root Drench]</strong>: Apply <strong>Humic & Fulvic Acids</strong> or Ki Nong Yang <strong>Sequel O.K. (Alkaline formula)</strong> to balance soil pH, paired with <strong>Advanced Green Biotech (AGB)</strong> microbial fertilizers (<strong>Fert P</strong> & <strong>Fert-VAM</strong>) for root vigor.`,
+                    `<strong>[Abiotic Stress Relief & Cell Repair | Foliar Spray]</strong>: Use functional ingredients including <strong>Seaweed Extract</strong>, <strong>Free Amino Acids</strong>, and <strong>Glycine Betaine</strong>, alongside Ki Nong Yang <strong>Gremore</strong> and <strong>Brightish</strong> to mitigate heat stress.`,
+                    `<strong>[Leaf Thickness & Carbohydrate Boost | Foliar Spray]</strong>: Supplement with <strong>Potassium Silicate</strong>, <strong>Chelated Ca/Mg/B</strong>, or Ki Nong Yang <strong>Leafengine</strong> and <strong>Qflavor (Carbohydrate formula)</strong> to strengthen cell walls and accelerate recovery.`
+                ];
+            } else {
+                solutions = currentLang === 'zh-TW' ? [
+                    `<strong>【抗逆境生物刺激成分｜葉面調理】</strong>：建議於清晨或傍晚葉面補充<strong>海藻精（Seaweed Extract）</strong>、<strong>游離胺基酸（Free Amino Acids）</strong>及<strong>矽酸鉀（Potassium Silicate）</strong>，提升細胞保水力與高溫／乾旱耐受度，並將灌溉調整至清晨進行以避免根圈熱休克。`,
+                    `<strong>【根圈微生態與土壤有機碳｜灌根養護】</strong>：導入<strong>腐植酸／黃腐酸（Humic & Fulvic Acids）</strong>、<strong>甲殼素（Chitosan）</strong>與有益微生物菌群（如溶磷菌、枯草桿菌、菌根菌），減少化學藥劑與高鹽分速效化肥依賴，強化土壤團粒與保水緩衝能力。`,
+                    `<strong>【農業碳管理與永續專案支援】</strong>：祈農揚提供完整「<strong>農業 ESG、土壤碳匯與抗氣候逆境技術顧問支援</strong>」（純技術與成分指導，不推銷商業商品），歡迎聯繫技術團隊規劃專案。`
+                ] : [
+                    `<strong>[Abiotic Stress Biostimulants | Foliar Care]</strong>: Apply generic functional ingredients such as <strong>Seaweed Extract</strong>, <strong>Free Amino Acids</strong>, and <strong>Potassium Silicate</strong> in early morning or late afternoon to boost osmotic resilience, and shift irrigation to early morning to prevent root thermal shock.`,
+                    `<strong>[Rhizosphere & Soil Organic Carbon | Root Drench]</strong>: Incorporate <strong>Humic & Fulvic Acids</strong>, <strong>Chitosan</strong>, and beneficial soil microbes (phosphorus-solubilizing bacteria, mycorrhizae) to reduce synthetic chemical reliance and improve water-holding capacity.`,
+                    `<strong>[Agricultural Carbon & ESG Advisory]</strong>: Ki Nong Yang provides dedicated technical consulting on <strong>Climate-Resilient Crop Management, Agricultural ESG, and Soil Carbon Sinks</strong> (pure technical & ingredient guidance without commercial product promotion).`
+                ];
+            }
+
+            const ppBox = document.getElementById('plant-protection-box');
+            const ppTitle = document.getElementById('pp-box-title');
+            const ppBadge = document.getElementById('pp-box-badge');
+            const ppDesc = document.getElementById('pp-box-desc');
+            const ppTwLinks = document.getElementById('pp-tw-links');
+
+            if (region === 'TW' && (isPestCase || roleVal === 'farmer' || roleVal === 'tester')) {
+                ppBox.classList.remove('hidden');
+                ppTwLinks.classList.remove('hidden');
+                ppTitle.innerText = currentLang === 'zh-TW'
+                    ? '🛡️ 台灣合法推薦用藥與生物農藥查詢（農業部植物保護資訊系統）'
+                    : '🛡️ Taiwan Legal Pesticide & Biopesticide Reference (MOA Plant Protection System)';
+                ppBadge.innerText = currentLang === 'zh-TW' ? '台灣合法登記' : 'TW Registered';
+                ppDesc.innerHTML = currentLang === 'zh-TW'
+                    ? '依台灣《農藥管理法》規範，病蟲害防治須以<strong>農業部農業藥物試驗所「植物保護資訊系統」</strong>核准登記及延伸使用之合法推薦藥物為準（已嚴格排除特定禁止品牌）：'
+                    : 'Under Taiwan Agro-Pesticides Management Act, pest control must follow officially registered and extended-use recommendations from the <strong>MOA Plant Protection System</strong>:';
+
+                const ppBulletsTW = currentLang === 'zh-TW' ? [
+                    `<strong>合法生物農藥與免登記資材導入</strong>：為減少化學藥劑依賴，可依核准登記作物選用<strong>聯發生物科技</strong>合法生物農藥——病害防治如「<strong>枯草桿菌三號（治黃葉 Vigor BM）</strong>」、「<strong>枯草桿菌一號（Vigor BS）</strong>」、「<strong>放線菌（Vigor AM）</strong>」；蟲害防治如「<strong>黑殭菌（Vigor MA）</strong>」，並搭配<strong>窄域油（礦物油）、脂肪酸鉀鹽、苦楝油或甲殼素</strong>等免登記植物保護資材。`,
+                    `<strong>核准化學藥劑查詢原則</strong>：若需搭配化學農藥，請點擊下方按鈕進入「<strong>植物保護資訊系統</strong>」，依「作物名稱 × 病蟲害名稱」查詢台灣合法登記之有效成分、稀釋倍數與安全採收期（PHI）。`,
+                    `<strong>作用機制輪替（IRAC / FRAC）</strong>：請勿連續單一使用同作用機制藥劑，避免田間害蟲或病原菌產生抗藥性。`
+                ] : [
+                    `<strong>Registered Biopesticides & Exempt Materials</strong>: Use Taiwan-registered biopesticides by approved crop—such as <strong>Advanced Green Biotech (AGB) Vigor BM</strong>, <strong>Vigor BS</strong>, <strong>Vigor AM</strong> for diseases, and <strong>Vigor MA (Metarhizium)</strong> for pests, alongside exempt <strong>mineral oil, potassium salts of fatty acids, neem oil, or chitosan</strong>.`,
+                    `<strong>Official Registered Pesticides Only</strong>: Tap below to query the <strong>MOA Plant Protection Information System</strong> by exact Crop × Pest/Disease for legal active ingredients, dilution rates, and PHI.`,
+                    `<strong>Mode of Action Rotation (IRAC / FRAC)</strong>: Rotate chemical groups to prevent resistance development.`
+                ];
+                renderBullets('pp-legal-bullets', ppBulletsTW);
+            } else if (region === 'OVERSEAS' && isPestCase) {
+                ppBox.classList.remove('hidden');
+                ppTwLinks.classList.add('hidden');
+                ppTitle.innerText = currentLang === 'zh-TW'
+                    ? '🌍 海外地區病蟲害用藥規範（以當地政府合法推薦藥物為主）'
+                    : '🌍 Overseas Pest Control Regulation (Local Government-Approved Pesticides)';
+                ppBadge.innerText = currentLang === 'zh-TW' ? '當地法定合規' : 'Local Regulatory Compliance';
+                ppDesc.innerHTML = currentLang === 'zh-TW'
+                    ? '台灣以外地區之植物保護與農藥登記法規各異，本系統<strong>不直接開立跨國農藥處方</strong>，請務必以<strong>當地政府農業主管機關核准登記之合法推薦藥物</strong>為主：'
+                    : 'Pesticide registrations and MRL standards vary by country. This system <strong>does not prescribe cross-border agrochemicals</strong>; always use <strong>pesticides officially registered and recommended by your local government agricultural authority</strong>:';
+
+                const ppBulletsOverseas = currentLang === 'zh-TW' ? [
+                    `<strong>查詢當地官方農藥登記名錄</strong>：用藥前請先向所在國家／地區之農業部、植保局或合格農技推廣站確認該作物之「合法登記有效成分」與「最高殘留容許量（MRL）」。`,
+                    `<strong>優先導入生物防治與低風險通用成分</strong>：建議優先採用當地核可之生物農藥與天然成分（如<strong>蘇力菌 <em>Bacillus thuringiensis</em>、枯草桿菌、黑殭菌、礦物油、苦楝素 Azadirachtin 或脂肪酸鉀鹽</strong>）搭配田間衛生管理。`,
+                    `<strong>遵循當地標籤安全採收期（PHI）</strong>：嚴格遵守當地法規標示之稀釋倍數、施用次數與採收前安全間隔天數，避免外銷或內銷農藥殘留違規。`
+                ] : [
+                    `<strong>Verify Local Official Pesticide Registry</strong>: Consult your national/regional Ministry of Agriculture, EPA, or certified extension office to confirm crop-specific registered active ingredients and Maximum Residue Limits (MRLs).`,
+                    `<strong>Prioritize Biocontrol & Low-Risk Active Ingredients</strong>: Prioritize locally approved biopesticides and natural ingredients (e.g., <strong><em>Bacillus thuringiensis</em>, <em>Bacillus subtilis</em>, <em>Metarhizium</em>, horticultural mineral oils, Azadirachtin, or potassium salts of fatty acids</strong>) alongside field sanitation.`,
+                    `<strong>Follow Local Label PHI & Dosage</strong>: Strictly adhere to locally mandated dilution rates, maximum application counts, and Pre-Harvest Intervals (PHI).`
+                ];
+                renderBullets('pp-legal-bullets', ppBulletsOverseas);
+            } else {
+                ppBox.classList.add('hidden');
+            }
+
+            const risks = currentLang === 'zh-TW' ? [
+                `<strong>微生物製劑與殺菌劑／銅劑區隔使用</strong>：施用有益微生物菌劑時，請勿與化學殺菌劑或銅劑同時混用（建議間隔 3～5 天），以免活菌失活。`,
+                `<strong>鹼性資材（如矽酸鉀）避免與強酸性或鈣鎂肥直接桶混</strong>：矽酸鉀等鹼性成分請單獨稀釋噴施，避免與酸性農藥或高濃度鈣肥混用產生沉澱。`,
+                `<strong>嚴禁使用未經所在地區政府核准之非法農藥</strong>：無論在台灣或海外，用藥前務必核對當地政府核准之作物登記範圍與安全採收期（PHI），並避開正午高溫時段噴施。`
+            ] : [
+                `<strong>Separate Microbial Inoculants from Bactericides/Fungicides</strong>: Do not tank-mix beneficial microbes with chemical fungicides or copper sprays (allow a 3–5 day interval) to preserve microbial viability.`,
+                `<strong>Do Not Tank-Mix Alkaline Ingredients (e.g., Potassium Silicate) with Acids or Calcium</strong>: Apply alkaline inputs separately to avoid precipitation or phytotoxicity.`,
+                `<strong>Strictly Use Locally Registered Products Only</strong>: Verify crop-specific government registration and Pre-Harvest Interval (PHI) in your jurisdiction, and avoid midday foliar spraying.`
+            ];
+
+            renderBullets('report-assessment-list', assessments);
+            renderBullets('report-solution-list', solutions);
+            renderBullets('report-risk-list', risks);
+
+            const badgeEl = document.getElementById('report-badge');
+            const consultantBox = document.getElementById('consultant-box');
+            if (isComplex) {
+                badgeEl.innerText = t.badgeComplex;
+                badgeEl.className = 'text-xs bg-red-600 text-white px-2 py-0.5 rounded font-bold';
+                consultantBox.classList.remove('hidden');
+                alertCount++;
+            } else {
+                badgeEl.innerText = t.badgeNormal;
+                badgeEl.className = 'text-xs bg-emerald-700 text-white px-2 py-0.5 rounded';
+                consultantBox.classList.add('hidden');
+            }
+
+            document.getElementById('diagnosis-result').classList.remove('hidden');
+
+            // Sync to Admin Dashboard
+            caseCount++;
+            document.getElementById('stat-cases').innerText = `${caseCount} 筆`;
+            document.getElementById('stat-alerts').innerText = `${alertCount} 筆異常警報`;
+
+            const tbody = document.getElementById('admin-case-list');
+            const row = document.createElement('tr');
+            const now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+            const contactSummary = currentUserProfile.roleVal === 'tester'
+                ? `<strong>${currentUserProfile.name}</strong> (${currentUserProfile.chapter}) | 📞 ${currentUserProfile.phone}`
+                : `<strong>${currentUserProfile.name}</strong> | 📞 ${currentUserProfile.phone} | ✉️ ${currentUserProfile.email} | 📍 ${currentUserProfile.address}`;
+
+            row.innerHTML = `
+                <td class="p-2.5 text-stone-500">${now}</td>
+                <td class="p-2.5 font-bold">${region === 'TW' ? '台灣' : '海外'} / ${currentUserProfile.roleDisplay || roleVal}</td>
+                <td class="p-2.5 text-stone-700">${contactSummary}</td>
+                <td class="p-2.5">${desc.substring(0, 26)}...</td>
+                <td class="p-2.5">${isComplex
+                    ? '<span class="bg-red-100 text-red-800 px-2 py-0.5 rounded font-bold">🚨 優先通報顧問</span>'
+                    : '<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">條列報告完成</span>'}</td>
+            `;
+            tbody.prepend(row);
+        }
+
+        function loginAdmin() {
+            const u = document.getElementById('admin-user').value;
+            const p = document.getElementById('admin-pass').value;
+            if (u === 'admin' && p === 'kinongyang') {
+                document.getElementById('admin-login-box').classList.add('hidden');
+                document.getElementById('admin-panel').classList.remove('hidden');
+            } else {
+                alert('帳號或密碼錯誤（預設：admin / kinongyang）');
+            }
+        }
+
+        function publishAnnouncement() {
+            const msg = document.getElementById('admin-announcement-input').value.trim();
+            if (!msg) return;
+            customAnnouncement = msg;
+            document.getElementById('announcement-text').innerText = sanitizeOutput(msg);
+            alert('即時公告已更新！切換至 App 端即可看到最新推播內容。');
+        }
+
+        function triggerForceUpdate(enable) {
+            const targetVer = document.getElementById('target-version-input').value;
+            document.getElementById('latest-ver-label').innerText = targetVer;
+            document.getElementById('force-update-modal').classList.toggle('hidden', !enable);
+            if (enable) switchView('app');
+        }
+
+        function simulateUpdate() {
+            alert(currentLang === 'zh-TW' ? '已模擬線上更新至最新版本！' : 'Simulated online update complete!');
+            document.getElementById('force-update-modal').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
