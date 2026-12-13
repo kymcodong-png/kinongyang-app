@@ -1,15 +1,17 @@
-# 祈農揚 AI 農業技術支援系統（v1.9.0-release 完整跨平台正式架構包）
+# 祈農揚 AI 農業技術支援系統（v2.5.0-release 祈農揚產品線 × 技術性顧問方案正式版）
 
-開發委託單位：祈農揚有限公司（Ki Nong Yang Co., Ltd.）  
+開發委託單位：祈農揚有限公司 / 祈農揚農業科技（Ki Nong Yang Co., Ltd.）  
 支援平台：Android / Apple iOS / Web PWA
 
-## 專案目錄結構
-* `frontend/index.html`：完整「農友/客戶端 App + 管理員權限後台」（預設後台帳密：`admin` / `kinongyang`）。
-* `frontend/manifest.json`：PWA 行動裝置封裝設定檔。
-* `backend/main.py`：Python FastAPI 後端核心 API（含 3 小時異常流量停權中介軟體、照片授權與獎勵天數核發 API、品牌排除過濾器）。
-* `android_capacitor/`：支援 **Android** 與 **Apple iOS** 雙平台原生打包之 Capacitor 設定檔（`package.json`、`capacitor.config.json`）。
-* `docs/CHANGELOG.md`：各版本更新內容與最佳化項目的完整行事曆檔案紀錄。
-
-## 快速部署與打包說明
-1. **網頁端與免寫程式封裝 APK**：將 `frontend/` 資料夾上傳至已登入的 Netlify 帳號取得 HTTPS 網址，即可透過 PWABuilder 或 WebIntoApp 轉出 Android `.apk`。
-2. **原生 Android / Apple iOS 編譯**：進入 `android_capacitor/` 執行 `npm install`，再執行 `npm run init-android`（產出 Android Studio專案）或 `npm run init-ios`（於 macOS Xcode 編譯 iOS App）。
+## v2.5.0 核心升級項目
+1. **以「祈農揚五大產品線」與「四大技術性顧問方案」作為全市場核心解方**：
+   - **祈農揚五大產品線**：
+     - **農餘（Gremore）**：補充性碳源，解除極端高溫或陰雨寡照下之「碳飢餓」。
+     - **亮農（Brightish）**：逆境生理調節與光合作業效率提升。
+     - **葉厚大（Leafengine）**：強化角質層與細胞壁物理屏障，降低染病率。
+     - **緻農（Qflavor）**：醣類配方，促進碳水化合物累積與採收品質。
+     - **富鉀天下（Sequel O.K.）**：鹼性配方，調整土壤酸鹼度並優化根圈環境。
+   - **祈農揚四大技術性顧問方案**：
+     - **① 減少化學藥劑的依賴**、**② 無毒生物製肥**、**③ 作物管理技術**、**④ 協助企業與農企進行農業碳管理**。
+2. **保留全數既有核心功能、品牌視覺與合規規則**：
+   - 「祈農揚農業科技」官方 Logo（首頁啟動畫面、頂部導覽列、管理員登入頁與 PWA / Android / iOS 圖示）、病蟲害完整原因／徵狀解析、BNI 會員測試通道與收費期後台審核、伺服器強制最新版本驗證（HTTP 426）、防誤判流量保護（分級額度、白名單、同內容快取、黃燈緩衝警告與一鍵秒解鎖）、代表性照片授權獎勵，以及「廣威隆」全字庫過濾規則。
