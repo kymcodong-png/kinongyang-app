@@ -5,10 +5,16 @@
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#064e3b",
-  "description": "祈農揚有限公司 - 跨平台 Android / iOS、照片貢獻獎勵與流量防護版 v1.9",
+  "description": "祈農揚農業科技 - AI 農業技術支援與氣候逆境顧問系統 v2.5",
   "icons": [
     {
-      "src": "./KNY%20512X512%20PNG.png",
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
