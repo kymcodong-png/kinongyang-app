@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-app = FastAPI(title="祈農揚 AI 農業技術支援系統 API", version="2.7.0-release")
+app = FastAPI(title="祈農揚 AI 農業技術支援系統 API", version="2.8.0-release")
 
 app.add_middleware(
     CORSMiddleware,
@@ -27,9 +27,9 @@ def enforce_brand_guardrail(text: str) -> str:
     return cleaned
 
 SYSTEM_CONFIG = {
-    "latest_required_version": "2.7.0",
+    "latest_required_version": "2.8.0",
     "paid_billing_period_active": False,
-    "announcement": "歡迎使用祈農揚 v2.7！病蟲害診斷完整解析病原／害蟲成因與徵狀，並優先提供營養調整降低染病率方案。",
+    "announcement": "歡迎使用祈農揚 v2.8！病蟲害診斷完整解析病原／害蟲成因與徵狀，並優先提供營養調整降低染病率方案。",
     "supported_languages": ["zh-TW", "en"],
     "supported_platforms": ["android", "ios", "web"],
     "role_quotas_per_min": {
@@ -199,7 +199,7 @@ class AdminUnlockPayload(BaseModel):
     add_to_whitelist: bool = True
 
 @app.get("/api/v1/bootstrap")
-def app_bootstrap(client_version: str = "2.7.0", lang: str = "zh-TW"):
+def app_bootstrap(client_version: str = "2.8.0", lang: str = "zh-TW"):
     return {
         "force_update": False,
         "latest_version": SYSTEM_CONFIG["latest_required_version"],
@@ -361,8 +361,9 @@ def get_admin_changelog(request: Request):
         "visibility": "DEVELOPER_AND_ADMIN_ONLY",
         "latest_version": SYSTEM_CONFIG["latest_required_version"],
         "notes": [
-            "v2.7.0-release (2026-12-14): 修復繁體中文語系切換點擊卡死問題，並將版本更新日誌鎖定為僅限開發者與管理員後台檢視。",
-            "v2.5.0-release (2026-12-13): 全面確立祈農揚五大產品線（Gremore, Sequel O.K., Brightish, Leafengine, Qflavor）與四大技術性顧問方案為診斷核心。",
-            "v2.4.0-release (2026-12-13): 導入農餘（Gremore）與補充性碳源破解極端氣候碳飢餓。"
+            "v2.8.0-release (2026-12-15): 以 v2.5.0 完整前端 UI 為基準還原全數操作介面，無損整合 v2.6.0（繁中切換修復＋後台更新日誌權限隔離）與 v2.7.0（瓜果蒂頭包覆型褐腐病理與祈農揚產品處方）。",
+            "v2.7.0-release (2026-12-14): 整合瓜果類花期著果「病原包覆於蒂頭內（果蒂內部褐腐）」實務病理辨識與對應之祈農揚（葉厚大 Leafengine、亮農 Brightish、農餘 Gremore）＋ 生物防治預防處方。",
+            "v2.6.0-release (2026-12-14): 修復繁體中文語系切換點擊卡死問題，並將版本更新日誌鎖定為僅限開發者與管理員後台檢視。",
+            "v2.5.0-release (2026-12-13): 全面確立祈農揚五大產品線（Gremore, Sequel O.K., Brightish, Leafengine, Qflavor）與四大技術性顧問方案為診斷核心。"
         ]
     }
