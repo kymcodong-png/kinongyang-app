@@ -1,7 +1,7 @@
 {
   "name": "kinongyang-agri-app",
-  "version": "2.8.0",
-  "description": "祈農揚 AI 農業技術支援系統 Android / Apple iOS 雙平台打包專案 v2.8",
+  "version": "2.9.4",
+  "description": "祈農揚 AI 農業技術支援系統 Android / Apple iOS 雙平台打包專案 v2.9.4",
   "scripts": {
     "init-android": "npx cap add android && npx cap sync android",
     "init-ios": "npx cap add ios && npx cap sync ios",

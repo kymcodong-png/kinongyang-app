@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-app = FastAPI(title="祈農揚 AI 農業技術支援系統 API", version="2.8.0-release")
+app = FastAPI(title="祈農揚 AI 農業技術支援系統 API", version="2.9.4-release")
 
 app.add_middleware(
     CORSMiddleware,
@@ -27,9 +27,9 @@ def enforce_brand_guardrail(text: str) -> str:
     return cleaned
 
 SYSTEM_CONFIG = {
-    "latest_required_version": "2.8.0",
+    "latest_required_version": "2.9.4",
     "paid_billing_period_active": False,
-    "announcement": "歡迎使用祈農揚 v2.8！病蟲害診斷完整解析病原／害蟲成因與徵狀，並優先提供營養調整降低染病率方案。",
+    "announcement": "歡迎使用祈農揚 v2.9.4！病蟲害診斷完整解析病原／害蟲成因與徵狀，並優先提供營養調整降低染病率方案。",
     "supported_languages": ["zh-TW", "en"],
     "supported_platforms": ["android", "ios", "web"],
     "role_quotas_per_min": {
@@ -41,7 +41,7 @@ SYSTEM_CONFIG = {
     },
     "suspension_minutes": 180,
     "pricing": {"TW": "NT$60/月", "OVERSEAS": "US$2/月"},
-    "consultant_contact": {"name": "翁崇哲 (Newman)", "phone": "0922-049-032"}
+    "consultant_contact": {"TW": {"name": "翁崇哲", "phone": "0922049032"}, "OVERSEAS": {"email": "flynewmansamantha@gmail.com"}}, "custom_service_policy": "正式收費期僅開放給付費會員；依內容需求不同可能需額外付費，待確認同意報價並完成付款後啟動。"
 }
 
 WHITELISTED_IDS: Set[str] = {"0922-049-032", "0922049032", "翁崇哲"}
@@ -199,7 +199,7 @@ class AdminUnlockPayload(BaseModel):
     add_to_whitelist: bool = True
 
 @app.get("/api/v1/bootstrap")
-def app_bootstrap(client_version: str = "2.8.0", lang: str = "zh-TW"):
+def app_bootstrap(client_version: str = "2.9.4", lang: str = "zh-TW"):
     return {
         "force_update": False,
         "latest_version": SYSTEM_CONFIG["latest_required_version"],
@@ -361,9 +361,196 @@ def get_admin_changelog(request: Request):
         "visibility": "DEVELOPER_AND_ADMIN_ONLY",
         "latest_version": SYSTEM_CONFIG["latest_required_version"],
         "notes": [
-            "v2.8.0-release (2026-12-15): 以 v2.5.0 完整前端 UI 為基準還原全數操作介面，無損整合 v2.6.0（繁中切換修復＋後台更新日誌權限隔離）與 v2.7.0（瓜果蒂頭包覆型褐腐病理與祈農揚產品處方）。",
+            "v2.9.4.1-release (2026-12-15): 以 v2.5.0 完整前端 UI 為基準還原全數操作介面，無損整合 v2.6.0（繁中切換修復＋後台更新日誌權限隔離）與 v2.7.0（瓜果蒂頭包覆型褐腐病理與祈農揚產品處方）。",
             "v2.7.0-release (2026-12-14): 整合瓜果類花期著果「病原包覆於蒂頭內（果蒂內部褐腐）」實務病理辨識與對應之祈農揚（葉厚大 Leafengine、亮農 Brightish、農餘 Gremore）＋ 生物防治預防處方。",
             "v2.6.0-release (2026-12-14): 修復繁體中文語系切換點擊卡死問題，並將版本更新日誌鎖定為僅限開發者與管理員後台檢視。",
             "v2.5.0-release (2026-12-13): 全面確立祈農揚五大產品線（Gremore, Sequel O.K., Brightish, Leafengine, Qflavor）與四大技術性顧問方案為診斷核心。"
         ]
     }
+
+# ==================== v2.9.4.1: Referral Profit-Sharing & Monthly 10 Free Consultations ====================
+MONTHLY_FREE_CONSULTATIONS = 10
+COMMISSION_RATE = 0.10
+USER_MONTHLY_USAGE: Dict[str, Dict[str, Any]] = {}  # user_id -> { month: "YYYY-MM", used: int, is_paid: bool }
+REFERRAL_RECORDS: List[Dict[str, Any]] = []
+REFERRER_VALUE_SUMMARY: Dict[str, Dict[str, Any]] = {}
+
+class MembershipTopupRequest(BaseModel):
+    user_id: str
+    user_name: str
+    phone: str
+    plan_code: str = "TW_60"
+    amount_twd: int = 60
+    referral_type: Optional[str] = None  # "code" or "name"
+    referral_value: Optional[str] = None  # e.g. "KNY-888" or "代表人姓名"
+
+def check_and_consume_monthly_free_quota(user_id: str) -> Dict[str, Any]:
+    now_month = datetime.now().strftime("%Y-%m")
+    record = USER_MONTHLY_USAGE.get(user_id)
+    if not record or record["month"] != now_month:
+        record = {"month": now_month, "used": 0, "is_paid": record["is_paid"] if record else False}
+        USER_MONTHLY_USAGE[user_id] = record
+    if (not SYSTEM_CONFIG["paid_billing_period_active"]) or record["is_paid"] or (user_id in WHITELISTED_IDS) or (user_id in APPROVED_BNI_TESTERS):
+        return {"allowed": True, "exempt": True, "remaining": None}
+    if record["used"] >= MONTHLY_FREE_CONSULTATIONS:
+        return {"allowed": False, "exempt": False, "remaining": 0}
+    record["used"] += 1
+    return {"allowed": True, "exempt": False, "remaining": MONTHLY_FREE_CONSULTATIONS - record["used"]}
+
+@app.post("/api/v1/membership/topup")
+def membership_topup_with_referral(payload: MembershipTopupRequest):
+    now_month = datetime.now().strftime("%Y-%m")
+    USER_MONTHLY_USAGE[payload.user_id] = {"month": now_month, "used": 0, "is_paid": True}
+    ref_val = (payload.referral_value or "").strip()
+    ref_type = (payload.referral_type or "code") if ref_val else None
+
+    entry = {
+        "timestamp": datetime.now().isoformat(),
+        "user_id": payload.user_id,
+        "user_name": payload.user_name,
+        "phone": payload.phone,
+        "plan_code": payload.plan_code,
+        "amount_twd": payload.amount_twd,
+        "referral_type": ref_type,
+        "referral_value": ref_val or None
+    }
+    REFERRAL_RECORDS.append(entry)
+
+    if ref_val:
+        stats = REFERRER_VALUE_SUMMARY.setdefault(ref_val, {
+            "referral_type": ref_type,
+            "referral_value": ref_val,
+            "referred_members": 0,
+            "total_amount_twd": 0,
+            "estimated_commission_twd": 0
+        })
+        stats["referred_members"] += 1
+        stats["total_amount_twd"] += payload.amount_twd
+        stats["estimated_commission_twd"] = round(stats["total_amount_twd"] * COMMISSION_RATE)
+
+    return {"status": "ok", "topup": entry, "commission_rate": COMMISSION_RATE}
+
+@app.get("/api/v1/admin/referral-stats")
+def get_admin_referral_stats(request: Request):
+    admin_token = request.headers.get("X-Admin-Auth")
+    if admin_token != "kinongyang-dev-admin":
+        raise HTTPException(status_code=403, detail="僅限管理員檢視推薦價值統計與分潤報表。")
+    return {
+        "commission_rate": COMMISSION_RATE,
+        "total_records": len(REFERRAL_RECORDS),
+        "referrers": list(REFERRER_VALUE_SUMMARY.values()),
+        "records": REFERRAL_RECORDS
+    }
+
+# ==================== v2.9.4: Strict Contact Validation for Customized & Backend Services ====================
+CUSTOM_SERVICE_REQUESTS: List[Dict[str, Any]] = []
+
+class CustomServiceRequest(BaseModel):
+    user_name: Optional[str] = None
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    region: Optional[str] = None
+    service_description: Optional[str] = None
+    is_paid_member: bool = False
+
+@app.post("/api/v1/services/custom-request")
+def submit_custom_service_request(payload: CustomServiceRequest):
+    missing = []
+    if not (payload.user_name or "").strip():
+        missing.append("聯絡人姓名")
+    if not (payload.phone or "").strip():
+        missing.append("聯絡電話")
+    if not (payload.email or "").strip() or "@" not in (payload.email or ""):
+        missing.append("有效的電子郵件信箱 (Email)")
+    if not (payload.region or "").strip():
+        missing.append("所在地區")
+    if not (payload.service_description or "").strip():
+        missing.append("服務需求簡述")
+
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"需客製化服務與其他後台服務的客戶，必須完整填入聯絡方式等資訊。缺少欄位：{'、'.join(missing)}"
+        )
+
+    if SYSTEM_CONFIG["paid_billing_period_active"] and not payload.is_paid_member:
+        raise HTTPException(
+            status_code=403,
+            detail="正式收費期開始後，需客製化處理的疑難雜症僅開放給付費會員。"
+        )
+
+    record = {
+        "request_id": f"CSR-{len(CUSTOM_SERVICE_REQUESTS)+1:04d}",
+        "timestamp": datetime.now().isoformat(),
+        "user_name": payload.user_name.strip(),
+        "phone": payload.phone.strip(),
+        "email": payload.email.strip(),
+        "region": payload.region.strip(),
+        "service_description": payload.service_description.strip(),
+        "status": "PENDING_QUOTE_APPROVAL_AND_PAYMENT",
+        "policy": SYSTEM_CONFIG.get("custom_service_policy")
+    }
+    CUSTOM_SERVICE_REQUESTS.append(record)
+    return {"status": "ok", "request": record}
+
+# ==================== v2.9.4: Crop Category & Soil/Water Lab Report Analysis ====================
+LAB_REPORT_RECORDS: List[Dict[str, Any]] = []
+
+class LabReportUploadRequest(BaseModel):
+    user_name: Optional[str] = None
+    phone: Optional[str] = None
+    region: str = "TW"
+    crop_category: str = "未指定"
+    report_type: str = "土壤檢測報告"
+    filename: str
+    ph: Optional[float] = None
+    ec: Optional[float] = None
+    organic_matter_pct: Optional[float] = None
+
+def analyze_crop_and_lab_report(crop_category: str, ph: Optional[float], ec: Optional[float], om: Optional[float]) -> List[str]:
+    insights: List[str] = []
+    if ph is not None:
+        if "喜酸" in crop_category:
+            if ph > 5.5:
+                insights.append(f"【{crop_category} pH 判讀】：目前 pH {ph} 偏高（喜酸作物通常適宜 pH 4.5～5.5），建議評估根圈酸化調節與避免鹼性資材。")
+            else:
+                insights.append(f"【{crop_category} pH 判讀】：目前 pH {ph} 落於喜酸作物適宜範圍。")
+        else:
+            if ph < 5.5:
+                insights.append(f"【{crop_category} pH 判讀】：目前 pH {ph} 偏酸，可能影響磷、鈣、鎂吸收；優先建議導入祈農揚「富鉀天下（Sequel O.K. 鹼性配方）」調整土壤酸鹼度並優化根圈環境。")
+            elif ph > 7.5:
+                insights.append(f"【{crop_category} pH 判讀】：目前 pH {ph} 偏鹼，可能影響鐵、鋅、錳等微量元素有效性，建議留意螯合微量元素與有機質緩衝。")
+            else:
+                insights.append(f"【{crop_category} pH 判讀】：目前 pH {ph} 屬中性至微酸之一般適宜範圍。")
+    if ec is not None:
+        if ec >= 2.0:
+            insights.append(f"【{crop_category} EC 電導度判讀】：目前 EC {ec} dS/m 偏高，有鹽分累積風險；建議暫緩速效化肥、加強灌溉洗鹽，並搭配祈農揚「農餘（Gremore）」碳源補給協助維持根系活力。")
+        else:
+            insights.append(f"【{crop_category} EC 電導度判讀】：目前 EC {ec} dS/m 尚屬安全範圍。")
+    if om is not None:
+        if om < 2.0:
+            insights.append(f"【{crop_category} 有機質判讀】：目前有機質 {om}% 偏低，建議結合無毒生物製肥與微生物菌群管理提升土壤緩衝與保肥力。")
+        else:
+            insights.append(f"【{crop_category} 有機質判讀】：目前有機質 {om}% 基礎良好，可持續配合定期碳源與菌群維護。")
+    return [enforce_brand_guardrail(x) for x in insights]
+
+@app.post("/api/v1/reports/upload")
+def upload_lab_report(payload: LabReportUploadRequest):
+    analysis = analyze_crop_and_lab_report(payload.crop_category, payload.ph, payload.ec, payload.organic_matter_pct)
+    record = {
+        "report_id": f"LAB-{len(LAB_REPORT_RECORDS)+1:04d}",
+        "timestamp": datetime.now().isoformat(),
+        "user_name": payload.user_name,
+        "phone": payload.phone,
+        "region": payload.region,
+        "crop_category": payload.crop_category,
+        "report_type": payload.report_type,
+        "filename": payload.filename,
+        "ph": payload.ph,
+        "ec": payload.ec,
+        "organic_matter_pct": payload.organic_matter_pct,
+        "cross_analysis": analysis,
+        "status": "RECEIVED"
+    }
+    LAB_REPORT_RECORDS.append(record)
+    return {"status": "ok", "report": record}
